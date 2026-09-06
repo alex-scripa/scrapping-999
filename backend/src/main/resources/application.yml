@@ -1,0 +1,43 @@
+scraping:
+  http:
+    user-agent: "MoldovaRealEstateResearchBot/0.1 (+https://github.com/<username>/<repository>)"
+    connect-timeout: 10s
+    response-timeout: 20s
+    maximum-requests-per-minute: 100
+    minimum-request-interval: 600ms
+    maximum-concurrent-requests: 1
+    maximum-retry-attempts: 3
+    retry-delays: [10s, 30s, 90s]
+  graph-ql:
+    endpoint-url: https://999.md/graphql
+    enabled: true
+  discovery:
+    run-on-startup: false
+    passes: 1
+    delay-between-passes: 0s
+    maximum-page-limit: 1000
+    maximum-records: 100000
+    batch-size: 100
+    catalog-segments:
+      - id: APARTMENT_MOLDOVA
+        source: SOURCE_999_MD
+        property-category: APARTMENT
+        offer-type: UNKNOWN
+        start-url: https://999.md/ru/list/real-estate/apartments-and-rooms
+        graph-ql-sub-category-id: 1404
+        graph-ql-sort: SORT_ADS_DATE_ASC
+        enabled: true
+      - id: HOUSE_MOLDOVA
+        source: SOURCE_999_MD
+        property-category: HOUSE
+        offer-type: UNKNOWN
+        start-url: https://999.md/ru/list/real-estate/house-and-garden
+        graph-ql-sub-category-id: 1406
+        graph-ql-sort: SORT_ADS_DATE_ASC
+        enabled: true
+  detail:
+    run-on-startup: false
+    # Safety ceiling for the explicit "all" detail mode. Processing remains
+    # sequential and is still fetched from the queue in 400-record batches.
+    maximum-records: 100000
+    bnm-rates-url: "https://www.bnm.md/en/official_exchange_rates?date=%s&get_xml=1"

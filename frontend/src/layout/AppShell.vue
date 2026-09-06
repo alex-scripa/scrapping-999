@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import {
+  BarChart3,
+  Building2,
+  ChartScatter,
+  DatabaseZap,
+  ExternalLink,
+  LayoutDashboard,
+  Menu,
+  ShieldCheck,
+  X,
+} from '@lucide/vue'
+
+const route = useRoute()
+const mobileOpen = ref(false)
+
+const navigation = [
+  { to: '/', label: 'Обзор', icon: LayoutDashboard },
+  { to: '/listings', label: 'Объявления', icon: Building2 },
+  { to: '/eda', label: 'Исследование (EDA)', icon: ChartScatter },
+  { to: '/collection', label: 'Сбор данных', icon: DatabaseZap },
+  { to: '/quality', label: 'Качество данных', icon: ShieldCheck },
+]
+
+const pageTitle = computed(() => String(route.meta.title || 'Платформа недвижимости'))
+</script>
+
+<template>
+  <div class="app-shell">
+    <aside class="sidebar" :class="{ 'sidebar--open': mobileOpen }">
+      <div class="brand">
+        <div class="brand__mark"><BarChart3 :size="22" /></div>
+        <div>
+          <strong>Estate Pulse</strong>
+          <span>Moldova Research</span>
+        </div>
+        <button class="icon-button sidebar__close" type="button" aria-label="Закрыть меню" @click="mobileOpen = false">
+          <X :size="20" />
+        </button>
+      </div>
+
+      <nav class="nav-list" aria-label="Основная навигация">
+        <RouterLink
+          v-for="item in navigation"
+          :key="item.to"
+          :to="item.to"
+          class="nav-item"
+          @click="mobileOpen = false"
+        >
+          <component :is="item.icon" :size="19" />
+          <span>{{ item.label }}</span>
+        </RouterLink>
+      </nav>
+
+      <div class="sidebar__footer">
+        <a href="/swagger-ui.html" target="_blank" rel="noreferrer">
+          <ExternalLink :size="16" /> Swagger API
+        </a>
+        <span>Источник: 999.md · курс НБМ</span>
+      </div>
+    </aside>
+
+    <div v-if="mobileOpen" class="sidebar-overlay" @click="mobileOpen = false" />
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button menu-button" type="button" aria-label="Открыть меню" @click="mobileOpen = true">
+          <Menu :size="21" />
+        </button>
+        <div>
+          <span class="eyebrow">Исследовательская платформа</span>
+          <h1>{{ pageTitle }}</h1>
+        </div>
+        <div class="system-status"><span /> Система подключена</div>
+      </header>
+
+      <div class="page-container">
+        <RouterView />
+      </div>
+    </main>
+  </div>
+</template>

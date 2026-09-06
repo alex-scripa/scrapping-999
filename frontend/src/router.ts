@@ -1,0 +1,27 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import AppShell from './layout/AppShell.vue'
+import CollectionView from './views/CollectionView.vue'
+import DashboardView from './views/DashboardView.vue'
+import EdaView from './views/EdaView.vue'
+import ListingDetailView from './views/ListingDetailView.vue'
+import ListingsView from './views/ListingsView.vue'
+import QualityView from './views/QualityView.vue'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: '/',
+      component: AppShell,
+      children: [
+        { path: '', component: DashboardView, meta: { title: 'Обзор рынка' } },
+        { path: 'listings', component: ListingsView, meta: { title: 'Объявления' } },
+        { path: 'listings/:id', component: ListingDetailView, meta: { title: 'Карточка объявления' } },
+        { path: 'eda', component: EdaView, meta: { title: 'Исследование данных (EDA)' } },
+        { path: 'collection', component: CollectionView, meta: { title: 'Сбор данных' } },
+        { path: 'quality', component: QualityView, meta: { title: 'Качество данных' } },
+      ],
+    },
+  ],
+  scrollBehavior: () => ({ top: 0 }),
+})
