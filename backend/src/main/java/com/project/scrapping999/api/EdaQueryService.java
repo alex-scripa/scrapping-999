@@ -13,7 +13,7 @@ import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** Серверные агрегации для интерактивного EDA без выгрузки всей таблицы в браузер. */
+/** РЎРµСЂРІРµСЂРЅС‹Рµ Р°РіСЂРµРіР°С†РёРё РґР»СЏ РёРЅС‚РµСЂР°РєС‚РёРІРЅРѕРіРѕ EDA Р±РµР· РІС‹РіСЂСѓР·РєРё РІСЃРµР№ С‚Р°Р±Р»РёС†С‹ РІ Р±СЂР°СѓР·РµСЂ. */
 @Service
 public class EdaQueryService {
     private static final int HISTOGRAM_BINS = 12;
@@ -24,15 +24,15 @@ public class EdaQueryService {
     private static final int MINIMUM_CORRELATION_SAMPLE = 30;
 
     private static final List<NumericFeature> CORRELATION_FEATURES = List.of(
-            new NumericFeature("priceMdl", "Цена MDL", "pl.current_price_mdl"),
-            new NumericFeature("pricePerM2Mdl", "Цена за м²", "pl.current_price_mdl / NULLIF(pl.total_area_m2, 0)"),
-            new NumericFeature("totalAreaM2", "Общая площадь", "pl.total_area_m2"),
-            new NumericFeature("rooms", "Комнаты", "pl.rooms"),
-            new NumericFeature("bathrooms", "Санузлы", "pl.bathrooms"),
-            new NumericFeature("floor", "Этаж", "pl.floor"),
-            new NumericFeature("floorsTotal", "Этажей в доме", "pl.floors_total"),
-            new NumericFeature("livingAreaM2", "Жилая площадь", "pl.living_area_m2"),
-            new NumericFeature("landAreaM2", "Площадь участка", "pl.land_area_m2")
+            new NumericFeature("priceMdl", "Р¦РµРЅР° MDL", "pl.current_price_mdl"),
+            new NumericFeature("pricePerM2Mdl", "Р¦РµРЅР° Р·Р° РјВІ", "pl.current_price_mdl / NULLIF(pl.total_area_m2, 0)"),
+            new NumericFeature("totalAreaM2", "РћР±С‰Р°СЏ РїР»РѕС‰Р°РґСЊ", "pl.total_area_m2"),
+            new NumericFeature("rooms", "РљРѕРјРЅР°С‚С‹", "pl.rooms"),
+            new NumericFeature("bathrooms", "РЎР°РЅСѓР·Р»С‹", "pl.bathrooms"),
+            new NumericFeature("floor", "Р­С‚Р°Р¶", "pl.floor"),
+            new NumericFeature("floorsTotal", "Р­С‚Р°Р¶РµР№ РІ РґРѕРјРµ", "pl.floors_total"),
+            new NumericFeature("livingAreaM2", "Р–РёР»Р°СЏ РїР»РѕС‰Р°РґСЊ", "pl.living_area_m2"),
+            new NumericFeature("landAreaM2", "РџР»РѕС‰Р°РґСЊ СѓС‡Р°СЃС‚РєР°", "pl.land_area_m2")
     );
 
     private final JdbcTemplate jdbc;
@@ -71,10 +71,10 @@ public class EdaQueryService {
         BigDecimal minimum = minimumArea(criteria);
         BigDecimal maximum = maximumArea(criteria);
         if (minimum.signum() <= 0) {
-            throw new IllegalArgumentException("Минимальная площадь должна быть больше нуля");
+            throw new IllegalArgumentException("РњРёРЅРёРјР°Р»СЊРЅР°СЏ РїР»РѕС‰Р°РґСЊ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ");
         }
         if (maximum.compareTo(minimum) <= 0) {
-            throw new IllegalArgumentException("Максимальная площадь должна быть больше минимальной");
+            throw new IllegalArgumentException("РњР°РєСЃРёРјР°Р»СЊРЅР°СЏ РїР»РѕС‰Р°РґСЊ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РјРёРЅРёРјР°Р»СЊРЅРѕР№");
         }
     }
 
@@ -101,12 +101,12 @@ public class EdaQueryService {
                   FROM property_listing pl
                 """ + source.where(), parameters.toArray());
         List<ExclusionReason> reasons = List.of(
-                reason("MISSING_PRICE", "Не указана цена", row),
-                reason("NON_POSITIVE_PRICE", "Цена меньше или равна нулю", row),
-                reason("MISSING_AREA", "Не указана общая площадь", row),
-                reason("AREA_BELOW_MINIMUM", "Площадь меньше выбранного минимума", row),
-                reason("AREA_ABOVE_MAXIMUM", "Площадь больше выбранного максимума", row),
-                reason("INVALID_ROOMS", "Некорректное количество комнат", row));
+                reason("MISSING_PRICE", "РќРµ СѓРєР°Р·Р°РЅР° С†РµРЅР°", row),
+                reason("NON_POSITIVE_PRICE", "Р¦РµРЅР° РјРµРЅСЊС€Рµ РёР»Рё СЂР°РІРЅР° РЅСѓР»СЋ", row),
+                reason("MISSING_AREA", "РќРµ СѓРєР°Р·Р°РЅР° РѕР±С‰Р°СЏ РїР»РѕС‰Р°РґСЊ", row),
+                reason("AREA_BELOW_MINIMUM", "РџР»РѕС‰Р°РґСЊ РјРµРЅСЊС€Рµ РІС‹Р±СЂР°РЅРЅРѕРіРѕ РјРёРЅРёРјСѓРјР°", row),
+                reason("AREA_ABOVE_MAXIMUM", "РџР»РѕС‰Р°РґСЊ Р±РѕР»СЊС€Рµ РІС‹Р±СЂР°РЅРЅРѕРіРѕ РјР°РєСЃРёРјСѓРјР°", row),
+                reason("INVALID_ROOMS", "РќРµРєРѕСЂСЂРµРєС‚РЅРѕРµ РєРѕР»РёС‡РµСЃС‚РІРѕ РєРѕРјРЅР°С‚", row));
         boolean applied = cleaningApplied(criteria);
         return new DataCleaningSummary(applied, sourceListings, includedListings,
                 applied ? Math.max(0, sourceListings - includedListings) : 0,
@@ -343,7 +343,10 @@ public class EdaQueryService {
                            (array_agg(ph.amount_mdl ORDER BY ph.valid_from DESC))[1] AS last_price_mdl,
                            count(DISTINCT ph.amount_mdl) AS distinct_prices
                       FROM property_price_history ph
-                      JOIN property_listing pl ON pl.id = ph.listing_id%s
+                      JOIN property_listing pl ON pl.id = ph.listing_id
+                      JOIN property_listing_version v ON v.id=ph.listing_version_id
+                      JOIN property_listing_version current ON current.id=pl.current_version_id%s
+                       AND v.lineage_key=current.lineage_key AND v.review_status IN ('CLEAR','SAME','DIFFERENT')
                      GROUP BY ph.listing_id
                 ), changes AS (
                     SELECT *, ((last_price_mdl - first_price_mdl) / NULLIF(first_price_mdl, 0) * 100) AS change_percent
@@ -485,7 +488,7 @@ public class EdaQueryService {
 
     private QueryParts where(EdaCriteria criteria, boolean withCleaning) {
         List<Object> parameters = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE pl.reuse_review_pending=FALSE");
         if (criteria.propertyType() != null && !criteria.propertyType().isBlank()) {
             sql.append(" AND pl.property_type=?");
             parameters.add(PropertyCategory.valueOf(criteria.propertyType().trim().toUpperCase()).name());

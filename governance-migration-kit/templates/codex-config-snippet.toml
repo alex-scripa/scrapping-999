@@ -1,0 +1,5 @@
+# Optional excerpt. MERGE with existing .codex/config.toml manually.
+# Do not replace existing MCP servers, agents configuration, or permissions.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3

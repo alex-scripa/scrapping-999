@@ -1,0 +1,3 @@
+**APPROVE** — the requested SHA-256 matches. The new JSON event contains only rows read from the disposable database after importing the checked-in synthetic fixture; I found no secret disclosure or unsafe behavior. Image pins, resource limits, network isolation, ownership checks, and cleanup/postcheck are bounded as described.
+
+Runtime for this updated script was **not run**; this is safety approval only, not execution evidence. No blocking finding.

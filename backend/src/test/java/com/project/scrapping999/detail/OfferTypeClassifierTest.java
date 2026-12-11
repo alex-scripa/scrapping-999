@@ -14,5 +14,6 @@ class OfferTypeClassifierTest {
         assertThat(classifier.classify("Сдам посуточно")).isEqualTo(OfferType.RENT_DAILY);
         assertThat(classifier.classify("Сдаю посуточно")).isEqualTo(OfferType.RENT_DAILY);
         assertThat(classifier.classify("Сдаю помесячно")).isEqualTo(OfferType.RENT_MONTHLY);
+        assertThat(classifier.classify("Меняю")).isEqualTo(OfferType.EXCHANGE);
     }
 }

@@ -8,6 +8,7 @@ import {
   DatabaseZap,
   ExternalLink,
   LayoutDashboard,
+  Map,
   Menu,
   ShieldCheck,
   X,
@@ -19,8 +20,10 @@ const mobileOpen = ref(false)
 const navigation = [
   { to: '/', label: 'Обзор', icon: LayoutDashboard },
   { to: '/listings', label: 'Объявления', icon: Building2 },
+  { to: '/map', label: 'Карта объявлений', icon: Map },
   { to: '/eda', label: 'Исследование (EDA)', icon: ChartScatter },
   { to: '/collection', label: 'Сбор данных', icon: DatabaseZap },
+  { to: '/admin/listing-reviews', label: 'Проверка версий', icon: ShieldCheck },
   { to: '/quality', label: 'Качество данных', icon: ShieldCheck },
 ]
 

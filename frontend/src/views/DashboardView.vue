@@ -6,9 +6,11 @@ import type { DashboardSummary, FacetsResponse, ScrapingOverview } from '../api/
 import DistributionChart from '../components/DistributionChart.vue'
 import ErrorPanel from '../components/ErrorPanel.vue'
 import LoadingPanel from '../components/LoadingPanel.vue'
+import SortableHeader from '../components/SortableHeader.vue'
 import StatCard from '../components/StatCard.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { formatDate, formatInteger, offerLabel } from '../utils/format'
+import { useSortableRows } from '../utils/sortableTable'
 
 const summary = ref<DashboardSummary | null>(null)
 const facets = ref<FacetsResponse | null>(null)
@@ -23,6 +25,32 @@ const activeShare = computed(() => {
 
 const offerEntries = computed(() => Object.entries(summary.value?.offerTypes || {}).sort((a, b) => b[1] - a[1]))
 const maxRegionCount = computed(() => Math.max(1, facets.value?.values.region[0]?.count || 0))
+const dashboardDiscoveryJobs = computed(() => scraping.value?.recentJobs.filter((job) => job.run_type === 'DISCOVERY').slice(0, 4) || [])
+const dashboardDetailJobs = computed(() => scraping.value?.recentJobs.filter((job) => job.run_type === 'DETAIL').slice(0, 4) || [])
+const { rows: sortedDashboardDiscovery, sortBy: sortDashboardDiscoveryBy, directionFor: dashboardDiscoverySortDirection } = useSortableRows(
+  () => dashboardDiscoveryJobs.value,
+  {
+    status: (job) => job.status,
+    startedAt: (job) => job.started_at || job.created_at,
+    cards: (job) => job.items_observed,
+    newIds: (job) => job.items_inserted,
+    knownIds: (job) => job.items_rediscovered,
+  },
+  'startedAt',
+  'desc',
+)
+const { rows: sortedDashboardDetail, sortBy: sortDashboardDetailBy, directionFor: dashboardDetailSortDirection } = useSortableRows(
+  () => dashboardDetailJobs.value,
+  {
+    status: (job) => job.status,
+    startedAt: (job) => job.started_at || job.created_at,
+    attempted: (job) => job.items_attempted,
+    saved: (job) => job.completed_count,
+    errors: (job) => job.retry_count + job.failed_count,
+  },
+  'startedAt',
+  'desc',
+)
 
 async function load() {
   loading.value = true
@@ -107,18 +135,47 @@ onMounted(load)
         </div>
         <RouterLink class="text-link" to="/collection">Управление сбором →</RouterLink>
       </div>
+      <h4>Discovery · просмотр каталогов</h4>
       <div class="table-scroll">
         <table class="data-table">
-          <thead><tr><th>Фаза</th><th>Статус</th><th>Начало</th><th>Обработано</th><th>Ошибки/повторы</th></tr></thead>
+          <thead><tr>
+            <SortableHeader label="Статус" :direction="dashboardDiscoverySortDirection('status')" @sort="sortDashboardDiscoveryBy('status')" />
+            <SortableHeader label="Начало" :direction="dashboardDiscoverySortDirection('startedAt')" @sort="sortDashboardDiscoveryBy('startedAt')" />
+            <SortableHeader label="Карточки просмотрено" :direction="dashboardDiscoverySortDirection('cards')" @sort="sortDashboardDiscoveryBy('cards')" />
+            <SortableHeader label="Новых ID" :direction="dashboardDiscoverySortDirection('newIds')" @sort="sortDashboardDiscoveryBy('newIds')" />
+            <SortableHeader label="Уже известных ID" :direction="dashboardDiscoverySortDirection('knownIds')" @sort="sortDashboardDiscoveryBy('knownIds')" />
+          </tr></thead>
           <tbody>
-            <tr v-for="job in scraping.recentJobs.slice(0, 6)" :key="job.id">
-              <td><strong>{{ job.run_type === 'DISCOVERY' ? 'Поиск страниц' : 'Загрузка объявлений' }}</strong></td>
+            <tr v-for="job in sortedDashboardDiscovery" :key="job.id">
               <td><StatusBadge :status="job.status" /></td>
               <td>{{ formatDate(job.started_at || job.created_at) }}</td>
-              <td>{{ formatInteger(job.run_type === 'DISCOVERY' ? job.items_observed : job.items_attempted) }}</td>
-              <td>{{ formatInteger(job.retry_count) }}</td>
+              <td>{{ formatInteger(job.items_observed) }}</td>
+              <td>{{ formatInteger(job.items_inserted) }}</td>
+              <td>{{ formatInteger(job.items_rediscovered) }}</td>
             </tr>
-            <tr v-if="!scraping.recentJobs.length"><td colspan="5" class="empty-cell">Запусков пока нет</td></tr>
+            <tr v-if="!sortedDashboardDiscovery.length"><td colspan="5" class="empty-cell">Discovery-запусков пока нет</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>Detail · обработка страниц объявлений</h4>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>
+            <SortableHeader label="Статус" :direction="dashboardDetailSortDirection('status')" @sort="sortDashboardDetailBy('status')" />
+            <SortableHeader label="Начало" :direction="dashboardDetailSortDirection('startedAt')" @sort="sortDashboardDetailBy('startedAt')" />
+            <SortableHeader label="Попытки" :direction="dashboardDetailSortDirection('attempted')" @sort="sortDashboardDetailBy('attempted')" />
+            <SortableHeader label="Сохранено" :direction="dashboardDetailSortDirection('saved')" @sort="sortDashboardDetailBy('saved')" />
+            <SortableHeader label="Повторы / ошибки" :direction="dashboardDetailSortDirection('errors')" @sort="sortDashboardDetailBy('errors')" />
+          </tr></thead>
+          <tbody>
+            <tr v-for="job in sortedDashboardDetail" :key="job.id">
+              <td><StatusBadge :status="job.status" /></td>
+              <td>{{ formatDate(job.started_at || job.created_at) }}</td>
+              <td>{{ formatInteger(job.items_attempted) }}</td>
+              <td>{{ formatInteger(job.completed_count) }}</td>
+              <td>{{ formatInteger(job.retry_count + job.failed_count) }}</td>
+            </tr>
+            <tr v-if="!sortedDashboardDetail.length"><td colspan="5" class="empty-cell">Detail-запусков пока нет</td></tr>
           </tbody>
         </table>
       </div>

@@ -9,6 +9,26 @@ class PropertyNormalizerTest {
     private final PropertyNormalizer normalizer = new PropertyNormalizer(new DescriptionSanitizer());
 
     @Test
+    void redactsContactsBeforePreparingTypedAndRawProjections() {
+        String email = "fixture-contact@example.invalid";
+        var raw = new RawPropertyListing("Home " + email,
+                "Property https://example.invalid/contact/" + email,
+                null, null, null, null, null,
+                List.of(new RawPropertyAttribute("Ремонт", "Good " + email),
+                        new RawPropertyAttribute("Количество комнат", "2")),
+                List.of(new RawPropertyAmenity("Garage", "Ask " + email)));
+
+        var result = normalizer.normalize(raw, null);
+
+        assertThat(DescriptionSanitizer.removeContacts(raw.title())).isEqualTo("Home [removed-contact]");
+        assertThat(result.descriptionSanitized()).isEqualTo("Property [removed-contact-url]");
+        assertThat(result.fields()).containsEntry("rooms", 2)
+                .containsEntry("renovation_level", "Good [removed-contact]");
+        assertThat(result.rawAttributes()).contains(new RawPropertyAttribute("Ремонт", "Good [removed-contact]"));
+        assertThat(result.amenities()).containsExactly(new RawPropertyAmenity("Garage", "Ask [removed-contact]"));
+    }
+
+    @Test
     void mapsRawRepairAndConstructionFieldsToTypedColumns() {
         var fields = normalizer.mapFields(List.of(
                 new RawPropertyAttribute("\u0420\u0435\u043c\u043e\u043d\u0442", "\u0415\u0432\u0440\u043e\u0440\u0435\u043c\u043e\u043d\u0442"),

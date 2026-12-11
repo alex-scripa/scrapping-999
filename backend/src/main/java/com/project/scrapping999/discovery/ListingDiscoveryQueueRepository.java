@@ -17,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface ListingDiscoveryQueueRepository extends JpaRepository<ListingDiscoveryQueue, Long> {
 
+    @Query(value = "SELECT count(*) FROM listing_discovery_queue WHERE status='PENDING' OR (status='RETRY' AND attempt_count=0)", nativeQuery = true)
+    long countActionableRecords();
+
     Optional<ListingDiscoveryQueue> findBySourceAndSourceListingId(ListingSource source, String sourceListingId);
 
     boolean existsBySourceAndSourceListingId(ListingSource source, String sourceListingId);
@@ -33,11 +36,14 @@ public interface ListingDiscoveryQueueRepository extends JpaRepository<ListingDi
      * every subsequent 400-record batch.
      */
     @Query(value = """
-            SELECT *
-              FROM listing_discovery_queue
-             WHERE status = 'PENDING'
-                OR (status = 'RETRY' AND attempt_count = 0)
-             ORDER BY id
+            SELECT q.*
+              FROM listing_discovery_queue q
+              LEFT JOIN property_listing p ON p.source = q.source
+                   AND p.source_listing_id = q.source_listing_id
+             WHERE q.status = 'PENDING'
+                OR (q.status = 'RETRY' AND q.attempt_count = 0)
+             ORDER BY CASE WHEN p.id IS NULL THEN 0 ELSE 1 END,
+                      p.last_scraped_at ASC NULLS FIRST, q.id
             """, nativeQuery = true)
     List<ListingDiscoveryQueue> findDetailCandidates(Pageable pageable);
 
@@ -60,6 +66,56 @@ public interface ListingDiscoveryQueueRepository extends JpaRepository<ListingDi
             WHERE q.id = c.id
             """, nativeQuery = true)
     int requeueSkipped(@Param("limit") int limit, @Param("propertyCategory") String propertyCategory);
+
+    /** Explicit refresh transition; ordinary discovery must never reset terminal states. */
+    @Modifying
+    @Transactional
+    @Query(value = """
+            WITH candidates AS (
+                SELECT q.id
+                  FROM listing_discovery_queue q
+                  JOIN property_listing p ON p.source = q.source
+                   AND p.source_listing_id = q.source_listing_id
+                 WHERE (q.status = 'NOT_FOUND'
+                        AND p.is_active = TRUE
+                        AND p.availability_status = 'SUSPECTED_UNAVAILABLE'
+                        AND p.http_404_confirmation_count < 3
+                        AND p.last_http_404_at <= CURRENT_TIMESTAMP - INTERVAL '24 hours')
+                    OR (q.status = 'COMPLETED'
+                        AND p.is_active = TRUE
+                        AND p.availability_status = 'ACTIVE'
+                        AND p.last_scraped_at < CURRENT_TIMESTAMP - (:minimumAgeHours * INTERVAL '1 hour'))
+                    OR (q.status IN ('NOT_FOUND', 'COMPLETED')
+                        AND p.availability_status = 'INACTIVE_CONFIRMED'
+                        AND p.last_http_404_at <= CURRENT_TIMESTAMP - (:minimumAgeHours * INTERVAL '1 hour'))
+                 ORDER BY CASE WHEN q.status = 'NOT_FOUND' THEN 0 ELSE 1 END,
+                          COALESCE(p.last_http_404_at, p.last_scraped_at), q.id
+                 LIMIT :limit
+                 FOR UPDATE OF q SKIP LOCKED
+            )
+            UPDATE listing_discovery_queue q
+               SET status = 'PENDING', attempt_count = 0, next_retry_at = NULL,
+                   locked_at = NULL, worker_id = NULL, last_error = NULL
+              FROM candidates c
+             WHERE q.id = c.id
+            """, nativeQuery = true)
+    int requeueCompletedForRefresh(@Param("limit") int limit, @Param("minimumAgeHours") int minimumAgeHours);
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+            WITH candidates AS (
+                SELECT id FROM listing_discovery_queue
+                 WHERE status IN ('RETRY', 'FAILED')
+                 ORDER BY id LIMIT :limit
+                 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE listing_discovery_queue q
+               SET status = 'PENDING', attempt_count = 0, next_retry_at = NULL,
+                   locked_at = NULL, worker_id = NULL, last_error = NULL
+              FROM candidates c WHERE q.id = c.id
+            """, nativeQuery = true)
+    int requeueErrorsForReview(@Param("limit") int limit);
 
     @Modifying
     @Transactional

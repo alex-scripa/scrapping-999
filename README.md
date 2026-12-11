@@ -27,7 +27,7 @@ Real-estate data is difficult to use directly: listings change, disappear, use m
 - Detail processing through normal public HTTP requests; no browser session emulation, Playwright, Selenium, `/api/` scraping, or JavaScript execution.
 - Supported offer types: `SALE`, `RENT_DAILY`, `RENT_MONTHLY`, and `UNKNOWN`.
 - Terminal handling for unsupported wanted-to-buy and wanted-to-rent offers.
-- Shared configurable request limiter: 100 requests/minute, 600 ms minimum interval, one concurrent request, and bounded transient retries.
+- Shared configurable request limiter: 200 requests/minute, 300 ms minimum interval, one concurrent request, and bounded transient retries.
 - Identifiable configurable User-Agent and explicit handling for 403, CAPTCHA, anti-bot responses, 429, and retryable 5xx responses.
 
 ### Storage and data integrity
@@ -130,16 +130,21 @@ The UI's **Collection** page exposes the same operations as REST:
 Invoke-RestMethod -Method Post http://localhost:18080/api/v1/discovery-runs
 
 # Process one bounded batch
-Invoke-RestMethod -Method Post 'http://localhost:18080/api/v1/detail-runs?limit=400'
+Invoke-RestMethod -Method Post 'http://localhost:18080/api/v1/detail-runs?limit=1000'
 
-# Process all currently eligible queue records in sequential 400-record batches
+# Process all currently eligible queue records in sequential bounded batches
 Invoke-RestMethod -Method Post http://localhost:18080/api/v1/detail-runs/all
+
+# Recheck up to 400 old completed listings without clearing price history
+Invoke-RestMethod -Method Post 'http://localhost:18080/api/v1/detail-runs/refresh?limit=400&minimumAgeHours=24'
 
 # Monitor queue and active jobs
 Invoke-RestMethod http://localhost:18080/api/v1/scraping-jobs/overview
 ```
 
 `/detail-runs/all` is still subject to the global HTTP limiter and to the configured safety ceiling. It does not increase concurrency or bypass source restrictions.
+
+Periodic discovery (every 15 minutes) and a separate bounded detail refresh are opt-in via `SCRAPING_SCHEDULE_ENABLED=true`; enable this on only one backend instance. Public 404s deactivate listings, while source pages with no usable price remain explicitly flagged for review. The local OSM import and historical geographic feature calculation are documented in [docs/GEO_ML_FEATURES.ru.md](docs/GEO_ML_FEATURES.ru.md); operational queue rules are in [docs/AUTOMATED_COLLECTION.ru.md](docs/AUTOMATED_COLLECTION.ru.md). No ML model training is started by these jobs.
 
 ## Key API groups
 
@@ -185,3 +190,7 @@ Recommended next steps are feature review with domain experts, richer time-based
 ## License and source attribution
 
 This repository is a research/engineering project. Add the repository's chosen license before public redistribution. Source listing data belongs to its source publisher; store and use it according to applicable terms.
+
+## Governance baseline — 2026-10-30
+
+Current owner target is a public ML asking-price service; the research implementation described above is its foundation, not an accepted product. See [owner source](docs/owner-requirements.ru.md), [goals](PROJECT_GOALS.md), [state](PROJECT_STATE.md), [acceptance](docs/acceptance.md) and [migration baseline](docs/migration-baseline.md). Governance baseline ACCEPTED / MGOV COMPLETE after [independent PASS](docs/governance-reviews/migration-boundary-rereview.md), 2026-10-30. Product stages have not started; all 47 product acceptance statuses remain unconfirmed.

@@ -1,0 +1,42 @@
+{
+  "status": "OFFLINE_STAGE_PREPARED_OS_PROBES_NOT_RUN",
+  "independent_review_required_before_os_probe": true,
+  "real_data_allowed": false,
+  "real_train_cli": "FAIL_CLOSED_SUPERVISOR_ISOLATION_REVIEW_REQUIRED",
+  "trusted_admission": {
+    "fixed_store": "C:\\ProgramData\\Scrapping999\\P02\\CatBoostAdmission",
+    "path_check": "exact anchored path; reject reparse points at every component from C:\\ProgramData through grant and consumed directory",
+    "caller_selectable_grant_path": false,
+    "owner_sid_allowlist": ["S-1-5-18", "S-1-5-32-544"],
+    "caller_acl": {"store_root": "0x200A9_READ_EXECUTE", "pending_grant": "0x200A9_READ_EXECUTE", "consumed_directory": "0x200AB_READ_EXECUTE_CREATE_FILE_NO_DELETE_CHILD"},
+    "grant_id_equals_approved_run_id": true,
+    "reservation": "O_CREAT|O_EXCL fixed protected consumed-grants directory before export/receipt read",
+    "grant_fields_bind": ["exact verdict and review bytes", "machine decision attestation", "one run ID", "exact export/receipt/report paths and hashes", "HMAC key fingerprint", "plan", "CLI/engine/R7/dependency artifacts", "Python launcher", "full active venv snapshot", "limits", "expiry"]
+  },
+  "bounded_plan_read": {"reader": "_read_json chunk loop", "max_bytes": 1048576, "oversized_file_read_bytes": "at most max_bytes plus one byte"},
+  "staging": {
+    "prepare_command": [".tmp-p02-catboost-venv/Scripts/python.exe", "-B", "-m", "ml.p02.catboost_supervisor", "--prepare-only"],
+    "stage_root": "docs/evidence/p02/catboost-experiment/reviews/r3/staging/synthetic-canary-001",
+    "report_channel": "docs/evidence/p02/catboost-experiment/reviews/r3/canary-evidence/synthetic-probe.json",
+    "report_max_bytes": 1048576,
+    "report_saved_by_parent": true,
+    "stage_is_exclusive": true,
+    "stage_manifest": "docs/evidence/p02/catboost-experiment/reviews/r3/staging/synthetic-canary-001/stage-manifest.json",
+    "source_list": ["ml/p02/__init__.py", "ml/p02/catboost_experiment.py", "ml/p02/experiment_engine.py", "ml/p02/catboost_supervisor.py", "ml/p02/supervisor_probe_child.py", "ml/p02/supervisor_probe_fixture.json", "scripts/p02_r8_research_export_r5.py", "ml/p02/experiment-plan.json", "docs/evidence/p02/catboost-experiment/requirements.lock", "docs/evidence/p02/catboost-experiment/wheelhouse-manifest.json"],
+    "runtime": "active interpreter plus every regular file under sys.prefix, exact hash in stage-manifest.json"
+  },
+  "windows_probe": {
+    "must_use": "CreateProcessW STARTUPINFOEX with PROC_THREAD_ATTRIBUTE_JOB_LIST and SECURITY_CAPABILITIES; no child execution before attributes apply",
+    "appcontainer_capabilities": [],
+    "job": {"memory_bytes_test_only": 134217728, "process_memory_bytes_test_only": 134217728, "active_processes": 1, "affinity_processors": 2, "kill_on_job_close": true, "breakaway": false, "watchdog_seconds": 20},
+    "loopback": {"address": "127.0.0.1", "port": 49173, "payload": false},
+    "outbound": {"address": "192.0.2.1", "port": 9, "payload": false, "network": "TEST-NET-1"},
+    "modes": ["inspect", "network", "deny-read", "deny-write", "sleep", "memory", "actual synthetic CatBoost smoke only after canaries pass"],
+    "deny_file_positive_control": "host opens both synthetic deny files before child; hash unchanged after OS-denied attempts",
+    "memory_expectation": "256 MiB request under 128 MiB Job limit; parent records allocation denial/limit event, child exit, no surviving PID",
+    "timeout_expectation": "30-second child terminated by 20-second monotonic watchdog; no surviving PID",
+    "probe_implementation_status": "NOT_EXECUTED; supervisor module currently prepares pinned staging only; native launcher/probe code remains subject to independent review"
+  },
+  "not_run": ["AppContainer creation", "Job Object creation", "ACL mutation", "loopback or outbound attempt", "file denial attempt", "watchdog or memory probe", "real R8 export/receipt/key access", "database/Docker/final holdout", "real training"],
+  "historical_r3_review": {"sha256": "a495a75ca0fcf887277267e0e7379666df61d273683afa996c94cb1bd8b86e62", "archive_manifest_sha256": "d388826cce565887cdd33891e316dd8400b0e3c0250c213794e85b00b4a23cd1"}
+}

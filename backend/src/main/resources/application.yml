@@ -1,10 +1,18 @@
 scraping:
+  jobs:
+    stale-heartbeat-timeout: ${SCRAPING_STALE_HEARTBEAT_TIMEOUT:10m}
+  schedule:
+    enabled: ${SCRAPING_SCHEDULE_ENABLED:false}
+    discovery-cron: "${SCRAPING_DISCOVERY_CRON:0 */15 * * * *}"
+    refresh-cron: "${SCRAPING_REFRESH_CRON:0 5,20,35,50 * * * *}"
+    refresh-batch-size: ${SCRAPING_REFRESH_BATCH_SIZE:800}
+    dispatch-delay: ${SCRAPING_SCHEDULE_DISPATCH_DELAY:10000ms}
   http:
     user-agent: "MoldovaRealEstateResearchBot/0.1 (+https://github.com/<username>/<repository>)"
     connect-timeout: 10s
     response-timeout: 20s
-    maximum-requests-per-minute: 100
-    minimum-request-interval: 600ms
+    maximum-requests-per-minute: ${SCRAPING_MAXIMUM_REQUESTS_PER_MINUTE:200}
+    minimum-request-interval: ${SCRAPING_MINIMUM_REQUEST_INTERVAL:300ms}
     maximum-concurrent-requests: 1
     maximum-retry-attempts: 3
     retry-delays: [10s, 30s, 90s]
@@ -18,6 +26,10 @@ scraping:
     maximum-page-limit: 1000
     maximum-records: 100000
     batch-size: 100
+    full-sweep-interval: ${SCRAPING_DISCOVERY_FULL_SWEEP_INTERVAL:24h}
+    incremental-overlap-pages: ${SCRAPING_DISCOVERY_INCREMENTAL_OVERLAP_PAGES:2}
+    # All discovery observations are retained. Legacy retention-days / cleanup-cron
+    # settings are ignored; deletion requires a separate owner decision.
     catalog-segments:
       - id: APARTMENT_MOLDOVA
         source: SOURCE_999_MD
@@ -41,3 +53,8 @@ scraping:
     # sequential and is still fetched from the queue in 400-record batches.
     maximum-records: 100000
     bnm-rates-url: "https://www.bnm.md/en/official_exchange_rates?date=%s&get_xml=1"
+
+# Provisional internal review capability, explicitly opt-in. Configure a randomly generated 256-bit hex token.
+listing-review:
+  enabled: ${LISTING_REVIEW_ENABLED:false}
+  bearer-token: ${LISTING_REVIEW_BEARER_TOKEN:}

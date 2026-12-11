@@ -19,6 +19,16 @@ public record ScrapingProperties(Http http, GraphQl graphQl, Discovery discovery
             int maximumConcurrentRequests,
             int maximumRetryAttempts,
             List<Duration> retryDelays) {
+
+        public Duration effectiveMinimumRequestInterval() {
+            if (maximumRequestsPerMinute < 1) {
+                throw new IllegalArgumentException("maximumRequestsPerMinute must be at least 1");
+            }
+            long minuteNanos = Duration.ofMinutes(1).toNanos();
+            long rateBoundNanos = (minuteNanos + maximumRequestsPerMinute - 1L) / maximumRequestsPerMinute;
+            Duration rateBound = Duration.ofNanos(rateBoundNanos);
+            return minimumRequestInterval.compareTo(rateBound) >= 0 ? minimumRequestInterval : rateBound;
+        }
     }
 
     public record Discovery(
@@ -27,6 +37,8 @@ public record ScrapingProperties(Http http, GraphQl graphQl, Discovery discovery
             int maximumPageLimit,
             int maximumRecords,
             int batchSize,
+            Duration fullSweepInterval,
+            int incrementalOverlapPages,
             List<CatalogSegment> catalogSegments) {
     }
 

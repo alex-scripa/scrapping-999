@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { ArrowLeft, Building2, ExternalLink, GitMerge, History, MapPin, Ruler, WalletCards } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api/client'
@@ -7,9 +7,30 @@ import type { AttributesResponse, LifecycleEvent, ListingDetail, ListingSnapshot
 import ErrorPanel from '../components/ErrorPanel.vue'
 import LoadingPanel from '../components/LoadingPanel.vue'
 import PriceHistoryChart from '../components/PriceHistoryChart.vue'
+import SortableHeader from '../components/SortableHeader.vue'
+import type { ListingMapMarker } from '../api/types'
 import { formatDate, formatDecimal, formatMdl, formatPercent, formatSourcePrice, offerLabel, propertyLabel } from '../utils/format'
+import { useSortableRows } from '../utils/sortableTable'
+
+const ListingsLeafletMap = defineAsyncComponent(() => import('../components/ListingsLeafletMap.vue'))
 
 const route = useRoute()
+const listingFilterKeys = [
+  'q', 'propertyType', 'offerType', 'region', 'city', 'districts', 'rooms',
+  'minPriceMdl', 'maxPriceMdl', 'isActive', 'sort', 'page', 'size',
+] as const
+const listingsReturnLocation = computed(() => {
+  const query: Record<string, string | string[]> = {}
+  for (const key of listingFilterKeys) {
+    const value = route.query[key]
+    if (typeof value === 'string') query[key] = value
+    else if (Array.isArray(value)) {
+      const strings = value.filter((item): item is string => typeof item === 'string')
+      if (strings.length) query[key] = key === 'districts' ? strings : strings[0]
+    }
+  }
+  return { path: '/listings', query }
+})
 const listing = ref<ListingDetail | null>(null)
 const history = ref<PriceHistoryPoint[]>([])
 const attributes = ref<AttributesResponse | null>(null)
@@ -38,7 +59,32 @@ const linkedListings = computed<Array<Record<string, unknown>>>(() => {
   const value = physicalObject.value.listings
   return Array.isArray(value) ? value as Array<Record<string, unknown>> : []
 })
+const { rows: sortedSnapshots, sortBy: sortSnapshotsBy, directionFor: snapshotSortDirection } = useSortableRows(
+  () => snapshots.value,
+  {
+    capturedAt: (snapshot) => snapshot.capturedAt,
+    lastObservedAt: (snapshot) => snapshot.lastObservedAt,
+    changes: (snapshot) => snapshot.changeTypes.join(', '),
+    currentPriceMdl: (snapshot) => snapshot.currentPriceMdl,
+    active: (snapshot) => snapshot.active,
+    parserVersion: (snapshot) => snapshot.parserVersion,
+  },
+  'capturedAt',
+  'desc',
+)
 const objectConfidence = computed(() => asNumber(physicalObject.value.match_score))
+const mapMarker = computed<ListingMapMarker | null>(() => {
+  const latitude = asNumber(listing.value?.latitude)
+  const longitude = asNumber(listing.value?.longitude)
+  if (latitude === null || longitude === null || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null
+  return {
+    latitude,
+    longitude,
+    title: listing.value?.title || `Объявление ${listing.value?.source_listing_id || ''}`,
+    subtitle: location.value,
+    precision: listing.value?.location_precision || 'UNKNOWN',
+  }
+})
 
 const features = computed(() => {
   const item = listing.value
@@ -83,7 +129,7 @@ onMounted(load)
   <ErrorPanel v-else-if="error" :message="error" @retry="load" />
   <div v-else-if="listing" class="page-stack">
     <div class="detail-toolbar">
-      <RouterLink class="button button--secondary" to="/listings"><ArrowLeft :size="17" /> К каталогу</RouterLink>
+      <RouterLink class="button button--secondary" :to="listingsReturnLocation"><ArrowLeft :size="17" /> К каталогу</RouterLink>
       <a class="button button--primary" :href="String(listing.canonical_url)" target="_blank" rel="noreferrer">Открыть на 999.md <ExternalLink :size="17" /></a>
     </div>
 
@@ -112,6 +158,13 @@ onMounted(load)
     </section>
 
     <section class="panel">
+      <div class="panel__header"><div><span class="section-kicker">География</span><h3>Местоположение объявления</h3></div><span>{{ mapMarker ? `Метка в БД: ${mapMarker.precision}` : 'Координаты отсутствуют' }}</span></div>
+      <ListingsLeafletMap v-if="mapMarker" :listing="mapMarker" :height="360" />
+      <div v-else class="listing-map-empty">У объявления нет координат, полученных из источника. Мы не подставляем приблизительное местоположение автоматически.</div>
+      <a v-if="mapMarker" class="panel__footer map-external-link" :href="`https://www.openstreetmap.org/?mlat=${mapMarker.latitude}&mlon=${mapMarker.longitude}#map=17/${mapMarker.latitude}/${mapMarker.longitude}`" target="_blank" rel="noreferrer">Открыть точку в OpenStreetMap ↗ · Метка EXACT указывает на наличие координат в исходных данных и не является независимой оценкой точности.</a>
+    </section>
+
+    <section class="panel">
       <div class="panel__header"><div><span class="section-kicker">Динамика</span><h3>История цены</h3></div><span>{{ history.length }} наблюдений</span></div>
       <PriceHistoryChart :points="history" />
     </section>
@@ -136,7 +189,7 @@ onMounted(load)
           <div><span>Уверенность связи</span><strong>{{ objectConfidence === null ? '—' : formatPercent(objectConfidence * 100) }}</strong></div>
         </div>
         <div v-if="linkedListings.length" class="linked-listings">
-          <RouterLink v-for="item in linkedListings" :key="String(item.id)" :to="`/listings/${item.id}`">
+          <RouterLink v-for="item in linkedListings" :key="String(item.id)" :to="{ path: `/listings/${item.id}`, query: listingsReturnLocation.query }">
             <span>{{ item.source_listing_id }}</span><strong>{{ item.title || 'Без заголовка' }}</strong><small>{{ item.match_method || 'основное объявление' }}</small>
           </RouterLink>
         </div>
@@ -148,9 +201,16 @@ onMounted(load)
       <div class="panel__header"><div><span class="section-kicker">Полные наблюдения</span><h3>Снимки объявления</h3></div><span>{{ snapshots.length }} версий</span></div>
       <div class="table-scroll">
         <table class="data-table snapshot-table">
-          <thead><tr><th>Зафиксирован</th><th>Последнее наблюдение</th><th>Изменения</th><th>Цена MDL</th><th>Статус</th><th>Парсер</th></tr></thead>
+          <thead><tr>
+            <SortableHeader label="Зафиксирован" :direction="snapshotSortDirection('capturedAt')" @sort="sortSnapshotsBy('capturedAt')" />
+            <SortableHeader label="Последнее наблюдение" :direction="snapshotSortDirection('lastObservedAt')" @sort="sortSnapshotsBy('lastObservedAt')" />
+            <SortableHeader label="Изменения" :direction="snapshotSortDirection('changes')" @sort="sortSnapshotsBy('changes')" />
+            <SortableHeader label="Цена MDL" :direction="snapshotSortDirection('currentPriceMdl')" @sort="sortSnapshotsBy('currentPriceMdl')" />
+            <SortableHeader label="Статус" :direction="snapshotSortDirection('active')" @sort="sortSnapshotsBy('active')" />
+            <SortableHeader label="Парсер" :direction="snapshotSortDirection('parserVersion')" @sort="sortSnapshotsBy('parserVersion')" />
+          </tr></thead>
           <tbody>
-            <tr v-for="snapshot in snapshots" :key="snapshot.id">
+            <tr v-for="snapshot in sortedSnapshots" :key="snapshot.id">
               <td>{{ formatDate(snapshot.capturedAt) }}</td>
               <td>{{ formatDate(snapshot.lastObservedAt) }}</td>
               <td><span v-for="change in snapshot.changeTypes" :key="change" class="snapshot-change">{{ change }}</span></td>

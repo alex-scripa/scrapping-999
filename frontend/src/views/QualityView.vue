@@ -5,8 +5,10 @@ import { api } from '../api/client'
 import type { ValidationReport } from '../api/types'
 import ErrorPanel from '../components/ErrorPanel.vue'
 import LoadingPanel from '../components/LoadingPanel.vue'
+import SortableHeader from '../components/SortableHeader.vue'
 import StatCard from '../components/StatCard.vue'
 import { formatInteger } from '../utils/format'
+import { useSortableRows } from '../utils/sortableTable'
 
 const report = ref<ValidationReport | null>(null)
 const loading = ref(true)
@@ -16,8 +18,22 @@ const message = ref('')
 
 const fieldRows = computed(() =>
   Object.entries(report.value?.fields || {})
-    .map(([field, stats]) => ({ field, ...stats }))
-    .sort((a, b) => b.missing + b.mismatches - (a.missing + a.mismatches) || b.rawPresent - a.rawPresent),
+    .map(([field, stats]) => ({ field, ...stats })),
+)
+const { rows: sortedFieldRows, sortBy: sortFieldsBy, directionFor: fieldSortDirection } = useSortableRows(
+  () => fieldRows.value,
+  {
+    field: (row) => row.field,
+    rawPresent: (row) => row.rawPresent,
+    dbPresent: (row) => row.dbPresent,
+    equal: (row) => row.equal,
+    missing: (row) => row.missing,
+    mismatches: (row) => row.mismatches,
+    coverage: (row) => row.rawPresent ? row.equal / row.rawPresent * 100 : 0,
+    issues: (row) => row.missing + row.mismatches,
+  },
+  'issues',
+  'desc',
 )
 
 async function load() {
@@ -69,6 +85,9 @@ onMounted(load)
 
     <div v-if="message" class="notice notice--success">{{ message }}</div>
     <div v-if="error" class="notice notice--danger">{{ error }}</div>
+    <div v-if="report.listingsScanned === 0" class="notice notice--info" role="status">
+      Нет объявлений для проверки качества. Таблица заполнится после загрузки данных.
+    </div>
 
     <section class="stats-grid">
       <StatCard label="Проверено объявлений" :value="formatInteger(report.listingsScanned)" hint="Вся таблица property_listing" :icon="Database" />
@@ -81,15 +100,26 @@ onMounted(load)
       <div class="panel__header"><div><span class="section-kicker">Покрытие</span><h3>Состояние полей модели</h3></div></div>
       <div class="table-scroll">
         <table class="data-table quality-table">
-          <thead><tr><th>Поле БД</th><th>Есть в raw</th><th>Есть в БД</th><th>Совпадает</th><th>Пропуски</th><th>Расхождения</th><th>Покрытие</th></tr></thead>
+          <thead><tr>
+            <SortableHeader label="Поле БД" :direction="fieldSortDirection('field')" @sort="sortFieldsBy('field')" />
+            <SortableHeader label="Есть в raw" :direction="fieldSortDirection('rawPresent')" @sort="sortFieldsBy('rawPresent')" />
+            <SortableHeader label="Есть в БД" :direction="fieldSortDirection('dbPresent')" @sort="sortFieldsBy('dbPresent')" />
+            <SortableHeader label="Совпадает" :direction="fieldSortDirection('equal')" @sort="sortFieldsBy('equal')" />
+            <SortableHeader label="Проблем всего" :direction="fieldSortDirection('issues')" @sort="sortFieldsBy('issues')" />
+            <SortableHeader label="Пропуски" :direction="fieldSortDirection('missing')" @sort="sortFieldsBy('missing')" />
+            <SortableHeader label="Расхождения" :direction="fieldSortDirection('mismatches')" @sort="sortFieldsBy('mismatches')" />
+            <SortableHeader label="Покрытие" :direction="fieldSortDirection('coverage')" @sort="sortFieldsBy('coverage')" />
+          </tr></thead>
           <tbody>
-            <tr v-for="field in fieldRows" :key="field.field">
+            <tr v-for="field in sortedFieldRows" :key="field.field">
               <td><code>{{ field.field }}</code></td>
               <td>{{ formatInteger(field.rawPresent) }}</td><td>{{ formatInteger(field.dbPresent) }}</td><td>{{ formatInteger(field.equal) }}</td>
+              <td :class="{ 'cell-danger': field.missing + field.mismatches > 0 }">{{ formatInteger(field.missing + field.mismatches) }}</td>
               <td :class="{ 'cell-warning': field.missing > 0 }">{{ formatInteger(field.missing) }}</td>
               <td :class="{ 'cell-danger': field.mismatches > 0 }">{{ formatInteger(field.mismatches) }}</td>
               <td><div class="coverage"><span :style="{ width: `${field.rawPresent ? Math.round((field.equal / field.rawPresent) * 100) : 0}%` }" /></div></td>
             </tr>
+            <tr v-if="!sortedFieldRows.length"><td colspan="8" class="empty-cell">Нет полей для отображения</td></tr>
           </tbody>
         </table>
       </div>

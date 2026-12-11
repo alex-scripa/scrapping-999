@@ -1,19 +1,27 @@
 import type {
   AttributesResponse,
+  ListingReviewPage,
+  ReviewDecision,
   DashboardSummary,
+  DiscoveryObservationPage,
   AssociationOverview,
   DataIntelligenceRebuild,
   DatasetProfile,
+  CollectionMetrics,
   EdaOverview,
   FacetsResponse,
   JobRef,
   IntelligenceOverview,
   LifecycleEvent,
   ListingDetail,
+  ListingMapOverview,
+  MapPointsPage,
+  MapCellListingsPage,
   ListingSnapshot,
   PriceHistoryPoint,
   ScrapingJob,
   ScrapingOverview,
+  ScrapingRunRecord,
   SearchPage,
   ValidationReport,
 } from './types'
@@ -48,16 +56,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-function query(params: Record<string, string | number | boolean | null | undefined>) {
+function query(params: Record<string, string | number | boolean | readonly string[] | null | undefined>) {
   const search = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== null && value !== undefined && value !== '') search.set(key, String(value))
+    if (Array.isArray(value)) value.forEach((item) => search.append(key, item))
+    else if (value !== null && value !== undefined && value !== '') search.set(key, String(value))
   })
   const result = search.toString()
   return result ? `?${result}` : ''
 }
 
 export const api = {
+  listingReviews: (token: string, page = 0, sort = 'observedAt', direction = 'desc') =>
+    request<ListingReviewPage>(`/admin/listing-reviews${query({ page, size: 20, sort, direction })}`, {
+      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
+    }),
+  decideListingReview: (token: string, listingId: number, versionId: number, decision: ReviewDecision) =>
+    request<void>(`/admin/listing-reviews/${listingId}/decision`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ versionId, decision }), cache: 'no-store',
+    }),
   dashboard: () => request<DashboardSummary>('/listings/dashboard/summary'),
   eda: (params: Record<string, string | number | boolean | undefined> = {}) =>
     request<EdaOverview>(`/eda/overview${query(params)}`),
@@ -69,8 +87,14 @@ export const api = {
   generateDatasetProfile: () => request<DatasetProfile>('/data-intelligence/dataset-profiles', { method: 'POST' }),
   facets: (params: Record<string, string | boolean | undefined> = {}) =>
     request<FacetsResponse>(`/listings/facets${query(params)}`),
-  listings: (params: Record<string, string | number | boolean | undefined>) =>
+  listings: (params: Record<string, string | number | boolean | readonly string[] | undefined>) =>
     request<SearchPage>(`/listings${query(params)}`),
+  listingMap: (params: Record<string, string | number | boolean | undefined>) =>
+    request<ListingMapOverview>(`/listings/map${query(params)}`),
+  listingMapCell: (params: Record<string, string | number | boolean | undefined>) =>
+    request<MapCellListingsPage>(`/listings/map/cell${query(params)}`),
+  listingMapPoints: (params: Record<string, string | number | boolean | undefined>) =>
+    request<MapPointsPage>(`/listings/map/points${query(params)}`),
   listing: (id: string | number) => request<ListingDetail>(`/listings/${id}`),
   priceHistory: (id: string | number) => request<PriceHistoryPoint[]>(`/listings/${id}/price-history`),
   listingSnapshots: (id: string | number) => request<ListingSnapshot[]>(`/listings/${id}/snapshots`),
@@ -80,12 +104,19 @@ export const api = {
     request<AttributesResponse>(`/listings/${id}/attributes${query({ includeRaw })}`),
   dataQuality: (issueLimit = 100) =>
     request<ValidationReport>(`/data-quality/summary${query({ issueLimit })}`),
+  collectionMetrics: (days = 30) =>
+    request<CollectionMetrics>(`/data-quality/collection-metrics${query({ days })}`),
   backfillFields: (issueLimit = 100) =>
     request<ValidationReport>(`/property-listings/field-validation/backfill${query({ issueLimit })}`, {
       method: 'POST',
     }),
   scrapingOverview: () => request<ScrapingOverview>('/scraping-jobs/overview'),
-  scrapingJobs: (limit = 50) => request<ScrapingJob[]>(`/scraping-jobs${query({ limit })}`),
+  scrapingJobs: (limit = 50, runType?: 'DISCOVERY' | 'DETAIL') =>
+    request<ScrapingJob[]>(`/scraping-jobs${query({ limit, runType })}`),
+  scrapingRuns: (limit = 50, runType?: 'DISCOVERY' | 'DETAIL', jobId?: string) =>
+    request<ScrapingRunRecord[]>(`/scraping-runs${query({ limit, runType, jobId })}`),
+  discoveryObservations: (runId: string, page = 0, size = 50, sort = 'pageAsc') =>
+    request<DiscoveryObservationPage>(`/scraping-runs/${runId}/observations${query({ page, size, sort })}`),
   scrapingJob: (id: string) => request<ScrapingJob>(`/scraping-jobs/${id}`),
   startDiscovery: () => request<JobRef>('/discovery-runs', { method: 'POST' }),
   startDetail: (limit: number) => request<JobRef>(`/detail-runs${query({ limit })}`, { method: 'POST' }),

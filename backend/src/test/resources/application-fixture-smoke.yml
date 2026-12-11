@@ -1,0 +1,36 @@
+# No datasource fallback: supplied explicitly by guarded test bootstrap.
+spring:
+  flyway:
+    enabled: true
+    schemas: public
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+server:
+  address: 127.0.0.1
+  port: 0
+scraping:
+  schedule:
+    enabled: false
+  graph-ql:
+    enabled: false
+  discovery:
+    run-on-startup: false
+    observation-retention-days: 30
+    catalog-segments:
+      - id: FIXTURE_DISABLED_0
+        enabled: false
+      - id: FIXTURE_DISABLED_1
+        enabled: false
+  detail:
+    run-on-startup: false
+    maximum-records: 1
+  http:
+    connect-timeout: 2s
+    response-timeout: 2s
+    maximum-requests-per-minute: 200
+    minimum-request-interval: 300ms
+    maximum-concurrent-requests: 1
+    maximum-retry-attempts: 1
+    retry-delays: [1ms]

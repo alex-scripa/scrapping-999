@@ -25,10 +25,12 @@ public class ListingPersistenceService {
     private static final String NORMALIZATION_VERSION = "phase3-v4";
     private final JdbcTemplate jdbc;
     private final ContentFingerprintService fingerprints;
+    private final ListingVersionService versions;
 
-    public ListingPersistenceService(JdbcTemplate jdbc, ContentFingerprintService fingerprints) {
+    public ListingPersistenceService(JdbcTemplate jdbc, ContentFingerprintService fingerprints, ListingVersionService versions) {
         this.jdbc = jdbc;
         this.fingerprints = fingerprints;
+        this.versions = versions;
     }
 
     @Transactional
@@ -37,6 +39,7 @@ public class ListingPersistenceService {
                         BnmExchangeRateClient.ExchangeRate eurRate) {
         Instant now = Instant.now();
         Timestamp timestamp = Timestamp.from(now);
+        var priorVersion = versions.prepare(queue.getSource().name(), queue.getSourceListingId(), normalized, timestamp);
         ExistingState previous = existingState(queue);
         BigDecimal amountMdl = raw.price().amount().multiply(sourceRate.value()).setScale(2, RoundingMode.HALF_UP);
         BigDecimal amountEur = "EUR".equals(raw.price().currency()) ? raw.price().amount()
@@ -63,10 +66,12 @@ public class ListingPersistenceService {
                 ON CONFLICT (source, source_listing_id) DO UPDATE SET
                     canonical_url=EXCLUDED.canonical_url, property_type=EXCLUDED.property_type, property_subtype=EXCLUDED.property_subtype,
                     offer_type=EXCLUDED.offer_type, title=EXCLUDED.title, description_sanitized=EXCLUDED.description_sanitized,
-                    description_language=EXCLUDED.description_language, published_at=COALESCE(EXCLUDED.published_at, property_listing.published_at),
-                    source_updated_at=COALESCE(EXCLUDED.source_updated_at, property_listing.source_updated_at),
+                    description_language=EXCLUDED.description_language, published_at=EXCLUDED.published_at,
+                    source_updated_at=EXCLUDED.source_updated_at,
                     last_seen_at=EXCLUDED.last_seen_at, last_scraped_at=EXCLUDED.last_scraped_at,
-                    is_active=TRUE, inactive_at=NULL, missed_successful_runs=0, content_fingerprint=EXCLUDED.content_fingerprint,
+                    is_active=TRUE, inactive_at=NULL, missed_successful_runs=0,
+                    availability_status='ACTIVE', http_404_confirmation_count=0, last_http_404_at=NULL,
+                    content_fingerprint=EXCLUDED.content_fingerprint,
                     parser_version=EXCLUDED.parser_version, normalization_version=EXCLUDED.normalization_version, parse_status='PARSED',
                     validation_errors=EXCLUDED.validation_errors, country=EXCLUDED.country, region=EXCLUDED.region, city=EXCLUDED.city,
                     locality=EXCLUDED.locality, district=EXCLUDED.district, subdistrict=EXCLUDED.subdistrict, street=EXCLUDED.street,
@@ -99,26 +104,39 @@ public class ListingPersistenceService {
         if (raw.offerType() == OfferType.SALE) {
             persistSale(listingId, raw.price().amount(), raw.price().currency(), amountMdl, amountEur, normalized.fields(), sourceRate, timestamp);
             jdbc.update("DELETE FROM property_rental_listing WHERE listing_id=?", listingId);
-            persistHistory(listingId, raw.price().amount(), raw.price().currency(), amountMdl, amountEur, PriceBasis.TOTAL_SALE, sourceRate, timestamp);
+
         } else if (raw.offerType() == OfferType.RENT_DAILY || raw.offerType() == OfferType.RENT_MONTHLY) {
             RentalPeriodType period = rentalPeriod(raw.offerType());
             persistRental(listingId, raw.price().amount(), raw.price().currency(), amountMdl, amountEur, period, normalized.fields(), sourceRate, timestamp);
             jdbc.update("DELETE FROM property_sale_listing WHERE listing_id=?", listingId);
-            persistHistory(listingId, raw.price().amount(), raw.price().currency(), amountMdl, amountEur, priceBasis(period), sourceRate, timestamp);
+
         } else {
             throw new IllegalArgumentException("Unsupported offer type reached listing persistence: " + raw.offerType());
         }
+        Map<String,Object> versionIdentity = new LinkedHashMap<>();
+        versionIdentity.put("sourceFingerprint", fingerprint);
+        versionIdentity.put("sourceRate", sourceRate.value().stripTrailingZeros());
+        versionIdentity.put("sourceRateDate", sourceRate.date().toString());
+        versionIdentity.put("eurRate", eurRate.value().stripTrailingZeros());
+        versionIdentity.put("eurRateDate", eurRate.date().toString());
+        long versionId = versions.captureCurrent(listingId, fingerprints.fingerprint(versionIdentity), amountMdl, timestamp, priorVersion, fingerprints.json(versionIdentity));
+        persistHistory(listingId, versionId, raw.price().amount(), raw.price().currency(), amountMdl, amountEur,
+                raw.offerType() == OfferType.SALE ? PriceBasis.TOTAL_SALE : priceBasis(rentalPeriod(raw.offerType())), sourceRate, timestamp);
         persistSnapshotAndLifecycle(listingId, raw, normalized, fingerprint, amountMdl, timestamp, previous);
+        jdbc.update("UPDATE property_listing_snapshot SET listing_version_id=? WHERE listing_id=? AND content_fingerprint=? AND listing_version_id IS NULL AND captured_at=?", versionId, listingId, fingerprint, timestamp);
     }
 
     private ExistingState existingState(ListingDiscoveryQueue queue) {
         try {
             return jdbc.queryForObject("""
-                    SELECT id, content_fingerprint, current_price_mdl, is_active
+                    SELECT id, content_fingerprint, current_price_mdl, source_price_amount, source_currency,
+                           offer_type, is_active, availability_status
                       FROM property_listing
                      WHERE source=? AND source_listing_id=?
                     """, (rs, rowNum) -> new ExistingState(rs.getLong("id"), rs.getString("content_fingerprint"),
-                    rs.getBigDecimal("current_price_mdl"), rs.getBoolean("is_active")),
+                    rs.getBigDecimal("current_price_mdl"), rs.getBigDecimal("source_price_amount"),
+                    rs.getString("source_currency"), rs.getString("offer_type"), rs.getBoolean("is_active"),
+                    rs.getString("availability_status")),
                     queue.getSource().name(), queue.getSourceListingId());
         } catch (EmptyResultDataAccessException exception) {
             return null;
@@ -133,10 +151,21 @@ public class ListingPersistenceService {
         else {
             if (!java.util.Objects.equals(previous.fingerprint(), fingerprint)) changeTypes.add("UPDATED");
             if (!previous.active()) changeTypes.add("REACTIVATED");
-            if (previous.priceMdl() != null && amountMdl != null) {
-                int comparison = amountMdl.compareTo(previous.priceMdl());
-                if (comparison < 0) changeTypes.add("PRICE_DECREASED");
-                if (comparison > 0) changeTypes.add("PRICE_INCREASED");
+            else if ("SUSPECTED_UNAVAILABLE".equals(previous.availabilityStatus())) {
+                changeTypes.add("AVAILABILITY_RESTORED");
+            }
+            boolean sameAmount = previous.sourcePriceAmount() != null
+                    && previous.sourcePriceAmount().compareTo(raw.price().amount()) == 0;
+            boolean sameCurrency = java.util.Objects.equals(previous.sourceCurrency(), raw.price().currency());
+            boolean sameBasis = java.util.Objects.equals(previous.offerType(), raw.offerType().name());
+            if (!sameAmount || !sameCurrency || !sameBasis) {
+                if (sameCurrency && sameBasis && previous.sourcePriceAmount() != null) {
+                    int comparison = raw.price().amount().compareTo(previous.sourcePriceAmount());
+                    if (comparison < 0) changeTypes.add("PRICE_DECREASED");
+                    else if (comparison > 0) changeTypes.add("PRICE_INCREASED");
+                } else {
+                    changeTypes.add("SOURCE_PRICE_CHANGED");
+                }
             }
         }
         jdbc.update("""
@@ -150,18 +179,21 @@ public class ListingPersistenceService {
                 ON CONFLICT (listing_id, content_fingerprint) DO UPDATE SET
                     last_observed_at=EXCLUDED.last_observed_at,
                     is_active=EXCLUDED.is_active
-                """, listingId, fingerprint, now, now, json(changeTypes), raw.title(),
+                """, listingId, fingerprint, now, now, json(changeTypes), DescriptionSanitizer.removeContacts(raw.title()),
                 normalized.descriptionSanitized(), raw.offerType().name(), raw.price().amount(),
                 raw.price().currency(), amountMdl, json(normalized.fields()), json(normalized.rawAttributes()),
                 json(normalized.amenities()), json(normalized.location()), json(snapshot(raw, normalized)),
                 PARSER_VERSION, NORMALIZATION_VERSION);
 
-        Map<String, Object> newState = state(true, fingerprint, amountMdl);
+        Map<String, Object> newState = state(true, fingerprint, amountMdl, raw.price().amount(),
+                raw.price().currency(), raw.offerType().name(), "ACTIVE");
         Map<String, Object> oldState = previous == null ? null
-                : state(previous.active(), previous.fingerprint(), previous.priceMdl());
+                : state(previous.active(), previous.fingerprint(), previous.priceMdl(), previous.sourcePriceAmount(),
+                        previous.sourceCurrency(), previous.offerType(), previous.availabilityStatus());
         for (String eventType : changeTypes) {
             insertLifecycleEvent(listingId, eventType, now, oldState, newState,
-                    Map.of("origin", "DETAIL_PAGE", "parserVersion", PARSER_VERSION));
+                    Map.of("origin", "DETAIL_PAGE", "parserVersion", PARSER_VERSION,
+                            "priceSemantics", "SOURCE_ASKING_PRICE"));
         }
     }
 
@@ -176,19 +208,29 @@ public class ListingPersistenceService {
                 newState == null ? null : json(newState), json(details));
     }
 
-    private Map<String, Object> state(boolean active, String fingerprint, BigDecimal priceMdl) {
+    private Map<String, Object> state(boolean active, String fingerprint, BigDecimal priceMdl,
+                                      BigDecimal sourcePrice, String currency, String offerType,
+                                      String availabilityStatus) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("active", active);
         result.put("fingerprint", fingerprint);
         result.put("priceMdl", priceMdl);
+        result.put("sourcePriceAmount", sourcePrice);
+        result.put("sourceCurrency", currency);
+        result.put("offerType", offerType);
+        result.put("availabilityStatus", availabilityStatus);
         return result;
     }
+
+    private record ExistingState(long id, String fingerprint, BigDecimal priceMdl,
+                                 BigDecimal sourcePriceAmount, String sourceCurrency, String offerType,
+                                 boolean active, String availabilityStatus) { }
 
     private Object[] commonParameters(ListingDiscoveryQueue queue, RawPropertyListing raw, NormalizedProperty normalized, List<String> warnings, String fingerprint, Timestamp timestamp) {
         RawPropertyLocation location = normalized.location(); Map<String, Object> f = normalized.fields();
         java.time.Instant publishedAt = raw.publishedAt() != null ? raw.publishedAt() : asInstant(f.get("published_at"));
         java.time.Instant sourceUpdatedAt = raw.sourceUpdatedAt() != null ? raw.sourceUpdatedAt() : asInstant(f.get("source_updated_at"));
-        return new Object[] { queue.getSource().name(), queue.getSourceListingId(), queue.getCanonicalUrl(), normalized.propertyType().name(), normalized.propertySubtype().name(), raw.offerType().name(), raw.title(),
+        return new Object[] { queue.getSource().name(), queue.getSourceListingId(), queue.getCanonicalUrl(), normalized.propertyType().name(), normalized.propertySubtype().name(), raw.offerType().name(), DescriptionSanitizer.removeContacts(raw.title()),
                 normalized.descriptionSanitized(), normalized.descriptionLanguage(), publishedAt == null ? null : Timestamp.from(publishedAt), sourceUpdatedAt == null ? null : Timestamp.from(sourceUpdatedAt), timestamp, timestamp, timestamp, fingerprint, PARSER_VERSION, NORMALIZATION_VERSION, json(warnings),
                 location.country(), location.region(), location.city(), location.locality(), location.district(), location.subdistrict(), location.street(), location.streetNumber(), location.addressRaw(), location.latitude(), location.longitude(),
                 precision(location), "DETAIL_PAGE", json(normalized.rawAttributes()), json(normalized.amenities()), json(location), json(snapshot(raw, normalized)),
@@ -218,13 +260,14 @@ public class ListingPersistenceService {
                 listingId, amount, currency, mdl, eur, perM2(amount, fields), period.name(), rate.value(), rate.date(), now, now);
     }
 
-    private void persistHistory(long listingId, BigDecimal amount, String currency, BigDecimal mdl, BigDecimal eur, PriceBasis basis, BnmExchangeRateClient.ExchangeRate rate, Timestamp now) {
+    private void persistHistory(long listingId, long versionId, BigDecimal amount, String currency, BigDecimal mdl, BigDecimal eur, PriceBasis basis, BnmExchangeRateClient.ExchangeRate rate, Timestamp now) {
         int extended = jdbc.update("UPDATE property_price_history SET valid_to=?, observed_at=? WHERE id=(SELECT id FROM property_price_history "
-                + "WHERE listing_id=? AND amount=? AND currency=? AND price_basis=? ORDER BY valid_from DESC LIMIT 1)", now, now, listingId, amount, currency, basis.name());
+                + "WHERE listing_id=? ORDER BY valid_from DESC, id DESC LIMIT 1) AND amount=? AND currency=? AND price_basis=? AND listing_version_id=?",
+                now, now, listingId, amount, currency, basis.name(), versionId);
         if (extended == 0) {
-            jdbc.update("UPDATE property_price_history SET valid_to=? WHERE id=(SELECT id FROM property_price_history WHERE listing_id=? ORDER BY valid_from DESC LIMIT 1)", now, listingId);
-            jdbc.update("INSERT INTO property_price_history (listing_id, amount, currency, amount_mdl, amount_eur, price_basis, exchange_rate, exchange_rate_date, exchange_rate_source, valid_from, valid_to, observed_at) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'BNM', ?, ?, ?)", listingId, amount, currency, mdl, eur, basis.name(), rate.value(), rate.date(), now, now, now);
+            jdbc.update("UPDATE property_price_history SET valid_to=? WHERE id=(SELECT id FROM property_price_history WHERE listing_id=? ORDER BY valid_from DESC, id DESC LIMIT 1)", now, listingId);
+            jdbc.update("INSERT INTO property_price_history (listing_id, listing_version_id, amount, currency, amount_mdl, amount_eur, price_basis, exchange_rate, exchange_rate_date, exchange_rate_source, valid_from, valid_to, observed_at) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'BNM', ?, ?, ?)", listingId, versionId, amount, currency, mdl, eur, basis.name(), rate.value(), rate.date(), now, now, now);
         }
     }
 
@@ -247,8 +290,10 @@ public class ListingPersistenceService {
 
     private Map<String, Object> snapshot(RawPropertyListing raw, NormalizedProperty normalized) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("title", raw.title()); snapshot.put("description", normalized.descriptionSanitized()); snapshot.put("price", raw.price());
+        snapshot.put("title", DescriptionSanitizer.removeContacts(raw.title())); snapshot.put("description", normalized.descriptionSanitized()); snapshot.put("price", raw.price());
         snapshot.put("offerType", raw.offerType()); snapshot.put("propertyType", normalized.propertyType()); snapshot.put("propertySubtype", normalized.propertySubtype());
+        snapshot.put("sourceUpdatedAt", raw.sourceUpdatedAt()); snapshot.put("publishedAt", raw.publishedAt());
+        snapshot.put("typedFeatures", normalized.fields());
         snapshot.put("attributes", normalized.rawAttributes()); snapshot.put("amenities", normalized.amenities()); snapshot.put("location", normalized.location());
         return snapshot;
     }
@@ -262,6 +307,4 @@ public class ListingPersistenceService {
         return switch (code) { case "автономное_отопление" -> "autonomous_heating"; case "кондиционер" -> "air_conditioning"; case "меблированная", "меблирован" -> "furnished"; case "с_бытовой_техникой" -> "has_appliances"; case "лифт" -> "elevator"; case "гараж" -> "garage"; case "погреб_подвал" -> "basement"; default -> code; };
     }
     private String code(String value) { return value == null ? "unknown" : value.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\p{N}]+", "_").replaceAll("^_+|_+$", ""); }
-
-    private record ExistingState(long listingId, String fingerprint, BigDecimal priceMdl, boolean active) { }
 }

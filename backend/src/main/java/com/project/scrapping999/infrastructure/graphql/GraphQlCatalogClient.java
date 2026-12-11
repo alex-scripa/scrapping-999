@@ -53,7 +53,7 @@ public class GraphQlCatalogClient implements CatalogClient {
             String responseBody = httpClient.postJson(URI.create(properties.endpointUrl()), requestBody).body();
             return parse(responseBody);
         } catch (JacksonException exception) {
-            throw new CatalogContractException("Unable to serialize or parse the GraphQL catalog contract: " + exception.getMessage());
+            throw new CatalogContractException("Unable to serialize or parse the GraphQL catalog contract");
         }
     }
 

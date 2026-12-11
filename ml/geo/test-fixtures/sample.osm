@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="geo-test">
+  <node id="1" lat="47.0000000" lon="28.0000000" version="1">
+    <tag k="amenity" v="school"/>
+  </node>
+  <node id="2" lat="47.0010000" lon="28.0010000" version="1"/>
+  <node id="3" lat="47.0010000" lon="28.0020000" version="1"/>
+  <node id="4" lat="47.0020000" lon="28.0020000" version="1"/>
+  <node id="5" lat="47.0020000" lon="28.0010000" version="1"/>
+  <way id="10" version="1">
+    <nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="2"/>
+    <tag k="leisure" v="park"/>
+  </way>
+  <node id="6" lat="47.0030000" lon="28.0030000" version="1">
+    <tag k="highway" v="bus_stop"/>
+  </node>
+</osm>

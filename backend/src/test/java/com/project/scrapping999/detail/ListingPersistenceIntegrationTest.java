@@ -10,6 +10,7 @@ import com.project.scrapping999.domain.OfferType;
 import com.project.scrapping999.domain.PropertyCategory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ class ListingPersistenceIntegrationTest {
     @Autowired private PropertyNormalizer normalizer;
     @Autowired private ListingValidator validator;
     @Autowired private ListingPersistenceService persistence;
+    @Autowired private ListingAvailabilityService availability;
     @Autowired private JdbcTemplate jdbc;
 
     @BeforeEach
@@ -82,6 +84,57 @@ class ListingPersistenceIntegrationTest {
     }
 
     @Test
+    void returningToEarlierPriceCreatesNewHistoryPeriod() {
+        persist("price-return", OfferType.SALE, "100000");
+        persist("price-return", OfferType.SALE, "110000");
+        persist("price-return", OfferType.SALE, "100000");
+
+        assertThat(count("property_price_history")).isEqualTo(3);
+        assertThat(jdbc.queryForList("SELECT amount FROM property_price_history ORDER BY valid_from, id", BigDecimal.class))
+                .containsExactly(new BigDecimal("100000.00"), new BigDecimal("110000.00"), new BigDecimal("100000.00"));
+    }
+
+    @Test
+    void exchangeRateMovementDoesNotLookLikeSellerPriceChange() {
+        persistWithRate("fx-only", OfferType.SALE, "100000", "20");
+        persistWithRate("fx-only", OfferType.SALE, "100000", "20.5");
+
+        assertThat(eventCount("PRICE_INCREASED")).isZero();
+        assertThat(eventCount("PRICE_DECREASED")).isZero();
+        assertThat(eventCount("SOURCE_PRICE_CHANGED")).isZero();
+        assertThat(count("property_price_history")).isEqualTo(2);
+
+        persistWithRate("fx-only", OfferType.SALE, "95000", "20.5");
+        assertThat(eventCount("PRICE_DECREASED")).isEqualTo(1);
+        assertThat(count("property_price_history")).isEqualTo(3);
+    }
+
+    @Test
+    void aListingIsDeactivatedOnlyAfterThree404sSeparatedByAtLeast24Hours() {
+        persist("confirmed-gone", OfferType.SALE, "100000");
+        Instant first = Instant.parse("2026-09-01T12:00:00Z");
+
+        var firstCheck = availability.recordHttp404("SOURCE_999_MD", "confirmed-gone", first);
+        var tooSoon = availability.recordHttp404("SOURCE_999_MD", "confirmed-gone", first.plusSeconds(23 * 3600));
+        var secondCheck = availability.recordHttp404("SOURCE_999_MD", "confirmed-gone", first.plusSeconds(24 * 3600));
+        var thirdCheck = availability.recordHttp404("SOURCE_999_MD", "confirmed-gone", first.plusSeconds(48 * 3600));
+
+        assertThat(firstCheck.confirmationCount()).isEqualTo(1);
+        assertThat(firstCheck.deactivated()).isFalse();
+        assertThat(tooSoon.confirmationCount()).isEqualTo(1);
+        assertThat(tooSoon.reason()).isEqualTo("MINIMUM_24_HOUR_INTERVAL_NOT_MET");
+        assertThat(secondCheck.confirmationCount()).isEqualTo(2);
+        assertThat(secondCheck.deactivated()).isFalse();
+        assertThat(thirdCheck.confirmationCount()).isEqualTo(3);
+        assertThat(thirdCheck.deactivated()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT is_active FROM property_listing WHERE source_listing_id='confirmed-gone'", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT availability_status FROM property_listing WHERE source_listing_id='confirmed-gone'", String.class))
+                .isEqualTo("INACTIVE_CONFIRMED");
+        assertThat(eventCount("HTTP_404_OBSERVED")).isEqualTo(4);
+        assertThat(eventCount("DEACTIVATED")).isEqualTo(1);
+    }
+
+    @Test
     void saleToRentTransitionLeavesExactlyOneCurrentSubtype() {
         persist("transition", OfferType.SALE, "100000");
         persist("transition", OfferType.RENT_MONTHLY, "850");
@@ -102,6 +155,10 @@ class ListingPersistenceIntegrationTest {
     }
 
     private void persist(String sourceId, OfferType offerType, String amount) {
+        persistWithRate(sourceId, offerType, amount, "20");
+    }
+
+    private void persistWithRate(String sourceId, OfferType offerType, String amount, String rateValue) {
         discovery.upsert(new DiscoveryUpsertCommand(ListingSource.SOURCE_999_MD, sourceId, "https://999.md/ru/" + sourceId,
                 "Preview", new BigDecimal(amount), "EUR", PropertyCategory.APARTMENT, OfferType.UNKNOWN, "apartments"));
         var item = queue.findBySourceAndSourceListingId(ListingSource.SOURCE_999_MD, sourceId).orElseThrow();
@@ -115,9 +172,12 @@ class ListingPersistenceIntegrationTest {
                 List.of(new RawPropertyAmenity("Лифт", "Есть")));
         NormalizedProperty normalized = normalizer.normalize(raw, item.getPropertyCategory());
         persistence.persist(item, raw, normalized, validator.validate(item.getCanonicalUrl(), raw, normalized),
-                new BnmExchangeRateClient.ExchangeRate(new BigDecimal("20"), LocalDate.of(2026, 8, 6)),
+                new BnmExchangeRateClient.ExchangeRate(new BigDecimal(rateValue), LocalDate.of(2026, 8, 6)),
                 new BnmExchangeRateClient.ExchangeRate(new BigDecimal("20"), LocalDate.of(2026, 8, 6)));
     }
 
     private int count(String table) { return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class); }
+    private int eventCount(String eventType) {
+        return jdbc.queryForObject("SELECT count(*) FROM property_listing_lifecycle_event WHERE event_type=?", Integer.class, eventType);
+    }
 }

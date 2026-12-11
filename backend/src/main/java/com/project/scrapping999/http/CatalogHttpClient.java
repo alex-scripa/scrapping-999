@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -22,16 +23,28 @@ public class CatalogHttpClient {
     private final GlobalRequestLimiter rateLimiter;
     private final ScrapingProperties.Http properties;
     private final MeterRegistry meterRegistry;
+    private final RetrySleeper retrySleeper;
 
+    @Autowired
     public CatalogHttpClient(
             RestClient catalogRestClient,
             GlobalRequestLimiter globalRequestLimiter,
             ScrapingProperties properties,
             MeterRegistry meterRegistry) {
+        this(catalogRestClient, globalRequestLimiter, properties, meterRegistry, Thread::sleep);
+    }
+
+    CatalogHttpClient(
+            RestClient catalogRestClient,
+            GlobalRequestLimiter globalRequestLimiter,
+            ScrapingProperties properties,
+            MeterRegistry meterRegistry,
+            RetrySleeper retrySleeper) {
         this.restClient = catalogRestClient;
         this.rateLimiter = globalRequestLimiter;
         this.properties = properties.http();
         this.meterRegistry = meterRegistry;
+        this.retrySleeper = retrySleeper;
     }
 
     public CatalogHttpResponse get(URI uri) {
@@ -102,11 +115,16 @@ public class CatalogHttpClient {
             delay = Duration.ofMillis((long) (configuredDelay.toMillis() * multiplier));
         }
         try {
-            Thread.sleep(delay);
+            retrySleeper.sleep(delay);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting to retry HTTP request", exception);
         }
+    }
+
+    @FunctionalInterface
+    interface RetrySleeper {
+        void sleep(Duration duration) throws InterruptedException;
     }
 
     private Duration retryAfterDelay(String retryAfter) {

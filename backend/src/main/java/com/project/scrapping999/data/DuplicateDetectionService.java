@@ -39,10 +39,11 @@ public class DuplicateDetectionService {
     @Transactional
     public DuplicateRebuildResult rebuild() {
         List<Candidate> candidates = jdbc.query("""
-                SELECT id, source_listing_id, property_type, title, description_sanitized, city, district, street,
+                SELECT id, COALESCE((SELECT 'LINEAGE:' || v.lineage_key FROM property_listing_version v WHERE v.id=property_listing.current_version_id),
+                       'LEGACY_UNKNOWN:' || id) AS source_listing_id, property_type, title, description_sanitized, city, district, street,
                        street_number, address_raw, latitude, longitude, total_area_m2, rooms, floor
                   FROM property_listing
-                 WHERE current_price_mdl > 0
+                 WHERE reuse_review_pending=FALSE AND current_price_mdl > 0
                 """, (rs, rowNum) -> new Candidate(
                 rs.getLong("id"), rs.getString("source_listing_id"), rs.getString("property_type"),
                 rs.getString("title"), rs.getString("description_sanitized"), rs.getString("city"), rs.getString("district"),

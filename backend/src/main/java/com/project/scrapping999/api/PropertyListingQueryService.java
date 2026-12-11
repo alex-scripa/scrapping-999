@@ -19,6 +19,8 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class PropertyListingQueryService {
     private static final int MAX_PAGE_SIZE = 100;
+    private static final String CHISINAU_MUNICIPALITY = "Кишинёв мун.";
+    private static final String CHISINAU_CITY = "Кишинёв";
     private static final String SUMMARY_COLUMNS = """
             pl.id, pl.source, pl.source_listing_id, pl.canonical_url, pl.property_type, pl.property_subtype,
             pl.offer_type, pl.title, pl.source_price_amount, pl.source_currency, pl.current_price_mdl,
@@ -42,7 +44,7 @@ public class PropertyListingQueryService {
             pl.layout_type, pl.condition_raw, pl.condition_normalized, pl.renovation_level,
             pl.construction_stage, pl.move_in_ready, pl.balcony_count, pl.loggia_count,
             pl.water_supply_type, pl.sewerage_type, pl.gas_supply, pl.heating_type, pl.seller_category,
-            pl.created_at, pl.updated_at,
+            pl.created_at, pl.updated_at, pl.current_version_id, pl.reuse_review_pending, pl.current_version_id, pl.reuse_review_pending,
             psl.sale_price, psl.currency AS sale_currency, psl.price_mdl AS sale_price_mdl,
             psl.price_eur AS sale_price_eur, psl.price_per_m2 AS sale_price_per_m2,
             prl.rent_amount, prl.currency AS rent_currency, prl.rent_amount_mdl,
@@ -86,7 +88,11 @@ public class PropertyListingQueryService {
                 SELECT id, amount, currency, amount_mdl, amount_eur, price_basis, exchange_rate,
                        exchange_rate_date, exchange_rate_source, valid_from, valid_to, observed_at
                   FROM property_price_history
-                 WHERE listing_id=?
+                 WHERE listing_id=? AND listing_version_id IN (
+                     SELECT v.id FROM property_listing_version v JOIN property_listing p ON p.id=v.listing_id
+                     JOIN property_listing_version current ON current.id=p.current_version_id
+                     WHERE v.lineage_key=current.lineage_key AND v.review_status IN ('CLEAR','SAME','DIFFERENT')
+                       AND p.reuse_review_pending=FALSE)
                  ORDER BY valid_from ASC, id ASC
                 """, (rs, rowNum) -> new PriceHistoryPoint(
                 rs.getLong("id"), rs.getBigDecimal("amount"), rs.getString("currency"), rs.getBigDecimal("amount_mdl"),
@@ -127,6 +133,8 @@ public class PropertyListingQueryService {
         values.put("offerType", grouped("offer_type", parts));
         values.put("region", grouped("region", parts));
         values.put("city", grouped("city", parts));
+        values.put("district", isChisinauScope(criteria.region(), criteria.city())
+                ? groupedChisinauDistricts(parts) : List.of());
         Map<String, BigDecimal> ranges = jdbc.queryForObject("""
                 SELECT min(current_price_mdl) AS min_price_mdl, max(current_price_mdl) AS max_price_mdl,
                        min(total_area_m2) AS min_area_m2, max(total_area_m2) AS max_area_m2
@@ -162,6 +170,18 @@ public class PropertyListingQueryService {
         return jdbc.query(sql, parts.parameters().toArray(), (rs, rowNum) -> new FacetValue(rs.getString("value"), rs.getLong("count")));
     }
 
+    private List<FacetValue> groupedChisinauDistricts(QueryParts parts) {
+        String sql = "SELECT TRIM(pl.district) AS value, count(*) AS count FROM property_listing pl" + parts.where()
+                + " AND LOWER(TRIM(pl.region))=LOWER(?) AND LOWER(TRIM(pl.city))=LOWER(?)"
+                + " AND NULLIF(TRIM(pl.district), '') IS NOT NULL"
+                + " GROUP BY TRIM(pl.district) ORDER BY count DESC, value ASC LIMIT 100";
+        List<Object> parameters = new ArrayList<>(parts.parameters());
+        parameters.add(CHISINAU_MUNICIPALITY);
+        parameters.add(CHISINAU_CITY);
+        return jdbc.query(sql, parameters.toArray(),
+                (rs, rowNum) -> new FacetValue(rs.getString("value"), rs.getLong("count")));
+    }
+
     private Map<String, Long> groupedCounts(String column) {
         String safeColumn = switch (column) {
             case "property_type", "offer_type" -> column;
@@ -175,13 +195,22 @@ public class PropertyListingQueryService {
 
     private QueryParts where(FacetCriteria criteria) {
         List<Object> parameters = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE pl.reuse_review_pending=FALSE");
         if (criteria.propertyType() != null) { sql.append(" AND pl.property_type=?"); parameters.add(parsePropertyType(criteria.propertyType()).name()); }
         if (criteria.offerType() != null) { sql.append(" AND pl.offer_type=?"); parameters.add(parseOfferType(criteria.offerType()).name()); }
         if (criteria.region() != null && !criteria.region().isBlank()) { sql.append(" AND pl.region ILIKE ?"); parameters.add("%" + criteria.region().trim() + "%"); }
         if (criteria.city() != null && !criteria.city().isBlank()) { sql.append(" AND pl.city ILIKE ?"); parameters.add("%" + criteria.city().trim() + "%"); }
-        if (criteria.district() != null && !criteria.district().isBlank()) { sql.append(" AND pl.district ILIKE ?"); parameters.add("%" + criteria.district().trim() + "%"); }
+        if (criteria.district() != null && !criteria.district().isBlank()) {
+            if (!isChisinauScope(criteria.region(), criteria.city())) {
+                throw new IllegalArgumentException("Районы/зоны доступны только для региона Кишинёв мун. и города Кишинёв");
+            }
+            sql.append(" AND LOWER(TRIM(pl.region))=LOWER(?) AND LOWER(TRIM(pl.city))=LOWER(?) AND LOWER(TRIM(pl.district))=LOWER(?)");
+            parameters.add(CHISINAU_MUNICIPALITY);
+            parameters.add(CHISINAU_CITY);
+            parameters.add(criteria.district().trim());
+        }
         if (criteria.isActive() != null) { sql.append(" AND pl.is_active=?"); parameters.add(criteria.isActive()); }
+        if (Boolean.TRUE.equals(criteria.isActive())) { sql.append(" AND pl.availability_status='ACTIVE'"); }
         return new QueryParts(sql.toString(), parameters);
     }
 
@@ -200,6 +229,17 @@ public class PropertyListingQueryService {
         if (criteria.minAreaM2() != null) { sql.append(" AND pl.total_area_m2>=?"); parameters.add(criteria.minAreaM2()); }
         if (criteria.maxAreaM2() != null) { sql.append(" AND pl.total_area_m2<=?"); parameters.add(criteria.maxAreaM2()); }
         if (criteria.rooms() != null) { sql.append(" AND pl.rooms=?"); parameters.add(criteria.rooms()); }
+        if (criteria.districts() != null && !criteria.districts().isEmpty()) {
+            sql.append(" AND LOWER(TRIM(pl.region))=LOWER(?) AND LOWER(TRIM(pl.city))=LOWER(?) AND TRIM(pl.district) IN (");
+            parameters.add(CHISINAU_MUNICIPALITY);
+            parameters.add(CHISINAU_CITY);
+            for (int i = 0; i < criteria.districts().size(); i++) {
+                if (i > 0) sql.append(",");
+                sql.append("?");
+                parameters.add(criteria.districts().get(i).trim());
+            }
+            sql.append(")");
+        }
         return new QueryParts(sql.toString(), parameters);
     }
 
@@ -213,6 +253,23 @@ public class PropertyListingQueryService {
         sortExpression(criteria.sort());
         parsePropertyType(criteria.propertyType());
         parseOfferType(criteria.offerType());
+        if (criteria.districts() != null && !criteria.districts().isEmpty()
+                && !isChisinauScope(criteria.region(), criteria.city())) {
+            throw new IllegalArgumentException("Районы/зоны доступны только для региона Кишинёв мун. и города Кишинёв");
+        }
+        if (criteria.districts() != null && (criteria.districts().size() > 50
+                || criteria.districts().stream().anyMatch(value -> value == null || value.isBlank()))) {
+            throw new IllegalArgumentException("districts must contain between 1 and 50 non-empty values");
+        }
+    }
+
+    private boolean isChisinauScope(String region, String city) {
+        return normalizeLocation(region).equals(normalizeLocation(CHISINAU_MUNICIPALITY))
+                && normalizeLocation(city).equals(normalizeLocation(CHISINAU_CITY));
+    }
+
+    private String normalizeLocation(String value) {
+        return value == null ? "" : value.trim().replace('ё', 'е').replace('Ё', 'Е').toLowerCase(java.util.Locale.ROOT);
     }
 
     private String sortExpression(String sort) {
@@ -225,6 +282,14 @@ public class PropertyListingQueryService {
             case "priceMdlDesc" -> "pl.current_price_mdl DESC NULLS LAST, pl.id DESC";
             case "areaAsc" -> "pl.total_area_m2 ASC NULLS LAST, pl.id ASC";
             case "areaDesc" -> "pl.total_area_m2 DESC NULLS LAST, pl.id DESC";
+            case "titleAsc" -> "lower(pl.title) ASC NULLS LAST, pl.id ASC";
+            case "titleDesc" -> "lower(pl.title) DESC NULLS LAST, pl.id DESC";
+            case "propertyTypeAsc" -> "pl.property_type ASC, pl.offer_type ASC, pl.id ASC";
+            case "propertyTypeDesc" -> "pl.property_type DESC, pl.offer_type DESC, pl.id DESC";
+            case "locationAsc" -> "COALESCE(NULLIF(lower(pl.city), ''), NULLIF(lower(pl.district), ''), NULLIF(lower(pl.region), '')) ASC NULLS LAST, pl.id ASC";
+            case "locationDesc" -> "COALESCE(NULLIF(lower(pl.city), ''), NULLIF(lower(pl.district), ''), NULLIF(lower(pl.region), '')) DESC NULLS LAST, pl.id DESC";
+            case "roomsAsc" -> "pl.rooms ASC NULLS LAST, pl.id ASC";
+            case "roomsDesc" -> "pl.rooms DESC NULLS LAST, pl.id DESC";
             default -> throw new IllegalArgumentException("Unsupported sort: " + sort);
         };
     }
@@ -273,6 +338,7 @@ public class PropertyListingQueryService {
     }
 
     public record SearchCriteria(String propertyType, String offerType, String region, String city, String district,
+                                 List<String> districts,
                                  BigDecimal minPriceMdl, BigDecimal maxPriceMdl, BigDecimal minAreaM2,
                                  BigDecimal maxAreaM2, Integer rooms, Boolean isActive, String query,
                                  int page, int size, String sort) { }

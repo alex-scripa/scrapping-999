@@ -36,3 +36,5 @@ build/
 # Local runtime state and generated research artifacts
 runtime/
 outputs/
+__pycache__/
+*.pyc

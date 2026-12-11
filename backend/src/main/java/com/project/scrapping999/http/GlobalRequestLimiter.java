@@ -22,8 +22,10 @@ public class GlobalRequestLimiter {
     }
 
     public Permit acquire() {
+        boolean permitAcquired = false;
         try {
             concurrentRequests.acquire();
+            permitAcquired = true;
             synchronized (this) {
                 Duration wait = Duration.between(Instant.now(), nextRequestStart);
                 if (!wait.isNegative() && !wait.isZero()) {
@@ -34,7 +36,9 @@ public class GlobalRequestLimiter {
             return new Permit(concurrentRequests);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            concurrentRequests.release();
+            if (permitAcquired) {
+                concurrentRequests.release();
+            }
             throw new IllegalStateException("Interrupted while waiting for HTTP rate limit", exception);
         }
     }

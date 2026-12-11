@@ -1,0 +1,11 @@
+{
+  "fixture_id": "P02-CATBOOST-SYNTHETIC-SUPERVISOR-R3",
+  "synthetic_only": true,
+  "provenance": "Literal fixture created for the isolated supervisor canary; no exporter, R8 snapshot, database, key, or source rows are used.",
+  "rows": [
+    {"segment": "apartment_sale", "split": "train", "target": 100000, "x": 1.0},
+    {"segment": "apartment_sale", "split": "train", "target": 120000, "x": 2.0},
+    {"segment": "apartment_sale", "split": "validation", "target": 110000, "x": 1.5},
+    {"segment": "apartment_sale", "split": "validation", "target": 130000, "x": 2.5}
+  ]
+}

@@ -30,6 +30,9 @@ public class ScrapingRun {
     @Column(name = "pass_number", nullable = false)
     private int passNumber;
 
+    @Column(name = "discovery_mode", length = 20)
+    private String discoveryMode;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ScrapingRunStatus status;
@@ -117,6 +120,17 @@ public class ScrapingRun {
 
     public UUID getJobId() {
         return jobId;
+    }
+
+    public String getDiscoveryMode() {
+        return discoveryMode;
+    }
+
+    public void setDiscoveryMode(String discoveryMode) {
+        if (discoveryMode != null && !"FULL".equals(discoveryMode) && !"INCREMENTAL".equals(discoveryMode)) {
+            throw new IllegalArgumentException("discoveryMode must be FULL or INCREMENTAL");
+        }
+        this.discoveryMode = discoveryMode;
     }
 
     public void setJobId(UUID jobId) {

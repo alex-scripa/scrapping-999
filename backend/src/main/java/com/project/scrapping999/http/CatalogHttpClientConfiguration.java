@@ -1,7 +1,6 @@
 package com.project.scrapping999.http;
 
 import com.project.scrapping999.config.ScrapingProperties;
-import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -24,6 +23,6 @@ class CatalogHttpClientConfiguration {
     @Bean
     GlobalRequestLimiter globalRequestLimiter(ScrapingProperties properties) {
         return new GlobalRequestLimiter(
-                properties.http().maximumConcurrentRequests(), properties.http().minimumRequestInterval());
+                properties.http().maximumConcurrentRequests(), properties.http().effectiveMinimumRequestInterval());
     }
 }

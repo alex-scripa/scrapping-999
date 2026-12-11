@@ -1,0 +1,53 @@
+{
+  "status": "READY_FOR_INDEPENDENT_RE-REVIEW_OF_OFFLINE_CORRECTIONS",
+  "real_training": "BLOCKED",
+  "historical_r3_verdict": "FAIL_PRESERVED_VERBATIM",
+  "findings": {
+    "GR-001.5": "offline correction implemented; trusted Windows store is not provisioned and live ACL is not evidenced",
+    "GR-001.6": "bounded plan/runtime pins implemented; native Windows supervisor launcher and OS probes are not implemented or run",
+    "GR-001.7": "preserved from R2 confirmed snapshot",
+    "GR-001.8": "preserved from R2 confirmed snapshot"
+  },
+  "r3_review_archive": {
+    "review_path": "docs/evidence/p02/catboost-experiment/reviews/r3/archive/docs/governance-reviews/p02-catboost-experiment-review-r3.md",
+    "review_sha256": "a495a75ca0fcf887277267e0e7379666df61d273683afa996c94cb1bd8b86e62",
+    "manifest_path": "docs/evidence/p02/catboost-experiment/reviews/r3/archive/MANIFEST.sha256",
+    "manifest_sha256": "d388826cce565887cdd33891e316dd8400b0e3c0250c213794e85b00b4a23cd1",
+    "files": 16,
+    "verified": 16
+  },
+  "current_sha256": {
+    "ml/p02/catboost_experiment.py": "acffabbaea4398e0b8dedd8ac23f4d8224daf6fad281a29259f4ac5446adae8b",
+    "ml/p02/experiment_engine.py": "698ced9c01caf8face0e2c315c17c9408ac549e2de704fa7a9c991eff309ab4b",
+    "ml/p02/catboost_supervisor.py": "ed9a0b00b2c1ecdab7bb279bfae42d7186b3bba2d6cfe3168dec66f721c76939",
+    "ml/p02/supervisor_probe_child.py": "5757d3f8988ec2788203ff33752f248a7030860a49d3c719789444eb6973883e",
+    "ml/p02/supervisor_probe_fixture.json": "981708132133ebf5ac3cfb88e10e1056bf83b9fe64cc1ddca3d26e6b85f9e025",
+    "ml/p02/tests/test_catboost_experiment.py": "9972450debff532c4838d36178c3a0d8a89e871e1439891ce6863ead34d5cc8b",
+    "docs/evidence/p02/catboost-experiment/supervisor-review-plan.md": "dee36345673cfa1590443d5970ee3f94ffb8debbad812f613f3a6b3369b8bfaa",
+    "docs/evidence/p02/catboost-experiment/supervisor-review-plan.json": "2298b80530eda3b3d7d2781b724978891c0acfcec24dc1661db984c48bf834c3",
+    "docs/evidence/p02/catboost-experiment/reviews/r3/staging/synthetic-canary-001/stage-manifest.json": "19eab4268db41db04fff2ceed3aeb883680be575f945563d1a63b072f718dbdd",
+    "docs/evidence/p02/catboost-experiment/reviews/r3/canary-evidence/synthetic-probe.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "docs/evidence/p02/catboost-experiment/reports/synthetic-smoke-20261105-r3-corrections.json": "3a8ab42902ff99299e7c3970be759d1419b26a43506d211a80da46952b75ae43"
+  },
+  "runtime_stage": {
+    "status": "STAGED_SYNTHETIC_ONLY_NOT_EXECUTED",
+    "source_count": 10,
+    "all_stage_copy_hashes_match": true,
+    "runtime_root": "D:\\project\\scrapping-999\\.tmp-p02-catboost-venv",
+    "runtime_file_set_sha256": "d66e472ce60cedd32029df8f0376a38884e0a616789587dd4cb29f96a0c29b75",
+    "python_launcher_sha256": "8af4505347db5cfd68fb583b1f868d37fcf87e403f1cb0c6658504988ca6f043",
+    "os_probe_executed": false,
+    "report_channel_bytes": 0,
+    "report_channel_max_bytes": 1048576
+  },
+  "checks": [
+    {"command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m unittest ml.p02.tests.test_catboost_experiment -v", "exit_code": 0, "result": "25 tests passed"},
+    {"command": "D:/Miniconda3/python.exe -B -m py_compile ml/p02/catboost_experiment.py ml/p02/experiment_engine.py ml/p02/catboost_supervisor.py ml/p02/supervisor_probe_child.py ml/p02/tests/test_catboost_experiment.py", "exit_code": 0, "result": "compiled successfully"},
+    {"command": "D:/Miniconda3/python.exe -B -m pip --python .tmp-p02-catboost-venv/Scripts/python.exe check", "exit_code": 0, "result": "No broken requirements found"},
+    {"command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m ml.p02.catboost_experiment --synthetic-smoke --output docs/evidence/p02/catboost-experiment/reports/synthetic-smoke-20261105-r3-corrections.json", "exit_code": 0, "result": {"status": "SYNTHETIC_SMOKE_PASS", "segments": 6, "report_sha256": "3a8ab42902ff99299e7c3970be759d1419b26a43506d211a80da46952b75ae43", "ids_or_predictions_emitted": false}},
+    {"command": "D:/Miniconda3/python.exe -B scripts/p02_r8_research_export_r5.py --self-check", "exit_code": 0, "result": {"status": "PASS_SYNTHETIC_OFFLINE_ONLY", "canonical_sha256": "51e7a00206ba8f5787f0288b09ad175fe1a02dad54b3a96f094d596113b5df06", "db_or_real_data": false, "training": false}},
+    {"command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m ml.p02.catboost_supervisor --prepare-only", "exit_code": 0, "result": "STAGED_SYNTHETIC_ONLY_NOT_EXECUTED; os_probe_executed=false"}
+  ],
+  "not_performed": ["native AppContainer or Job Object launch", "ACL mutation", "loopback/outbound attempt", "denied file read/write", "watchdog/memory probe", "real export/receipt/key/database access", "Docker", "final holdout", "real training"],
+  "acceptance": "NOT_ESTABLISHED"
+}

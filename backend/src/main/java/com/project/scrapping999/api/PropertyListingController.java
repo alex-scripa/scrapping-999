@@ -19,10 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class PropertyListingController {
     private final PropertyListingQueryService listings;
     private final DataIntelligenceQueryService intelligence;
+    private final ListingMapQueryService mapQuery;
 
-    public PropertyListingController(PropertyListingQueryService listings, DataIntelligenceQueryService intelligence) {
+    public PropertyListingController(PropertyListingQueryService listings, DataIntelligenceQueryService intelligence,
+                                     ListingMapQueryService mapQuery) {
         this.listings = listings;
         this.intelligence = intelligence;
+        this.mapQuery = mapQuery;
     }
 
     @GetMapping
@@ -33,6 +36,7 @@ public class PropertyListingController {
             @RequestParam(required = false) String region,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String district,
+            @RequestParam(required = false) List<String> districts,
             @RequestParam(required = false) BigDecimal minPriceMdl,
             @RequestParam(required = false) BigDecimal maxPriceMdl,
             @RequestParam(required = false) BigDecimal minAreaM2,
@@ -43,7 +47,7 @@ public class PropertyListingController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(defaultValue = "firstSeenAtAsc") String sort) {
-        return listings.search(new PropertyListingQueryService.SearchCriteria(propertyType, offerType, region, city, district,
+        return listings.search(new PropertyListingQueryService.SearchCriteria(propertyType, offerType, region, city, district, districts,
                 minPriceMdl, maxPriceMdl, minAreaM2, maxAreaM2, rooms, isActive, query, page, size, sort));
     }
 
@@ -57,6 +61,47 @@ public class PropertyListingController {
             @RequestParam(required = false) String district,
             @RequestParam(required = false) Boolean isActive) {
         return listings.facets(new PropertyListingQueryService.FacetCriteria(propertyType, offerType, region, city, district, isActive));
+    }
+
+    @GetMapping("/map")
+    @Operation(summary = "Получить пространственную агрегацию всех объявлений для карты Молдовы")
+    public ListingMapQueryService.MapOverview map(
+            @RequestParam(required = false) String propertyType,
+            @RequestParam(required = false) String offerType,
+            @RequestParam(defaultValue = "false") Boolean activeOnly,
+            @RequestParam(defaultValue = "7") int zoom) {
+        return mapQuery.overview(propertyType, offerType, activeOnly, zoom);
+    }
+
+    @GetMapping("/map/cell")
+    @Operation(summary = "Получить объявления из выбранной агрегированной ячейки карты")
+    public ListingMapQueryService.CellListingsPage mapCell(
+            @RequestParam(required = false) String propertyType,
+            @RequestParam(required = false) String offerType,
+            @RequestParam(defaultValue = "false") Boolean activeOnly,
+            @RequestParam int zoom,
+            @RequestParam long gridX,
+            @RequestParam long gridY,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(defaultValue = "activeDesc") String sort) {
+        return mapQuery.cell(propertyType, offerType, activeOnly, zoom, gridX, gridY, page, size, sort);
+    }
+
+    @GetMapping("/map/points")
+    @Operation(summary = "Получить отдельные географические точки объявлений в видимой области карты")
+    public ListingMapQueryService.MapPointsPage mapPoints(
+            @RequestParam(required = false) String propertyType,
+            @RequestParam(required = false) String offerType,
+            @RequestParam(defaultValue = "false") Boolean activeOnly,
+            @RequestParam(defaultValue = "7") int zoom,
+            @RequestParam(required = false) Double minLatitude,
+            @RequestParam(required = false) Double maxLatitude,
+            @RequestParam(required = false) Double minLongitude,
+            @RequestParam(required = false) Double maxLongitude,
+            @RequestParam(required = false) String sourceListingId) {
+        return mapQuery.points(propertyType, offerType, activeOnly, zoom, minLatitude, maxLatitude,
+                minLongitude, maxLongitude, sourceListingId);
     }
 
     @GetMapping("/{id}")

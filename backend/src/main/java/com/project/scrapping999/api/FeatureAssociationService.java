@@ -16,27 +16,27 @@ import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** Парные зависимости признаков на детерминированной выборке без ML-зависимостей в backend. */
+/** РџР°СЂРЅС‹Рµ Р·Р°РІРёСЃРёРјРѕСЃС‚Рё РїСЂРёР·РЅР°РєРѕРІ РЅР° РґРµС‚РµСЂРјРёРЅРёСЂРѕРІР°РЅРЅРѕР№ РІС‹Р±РѕСЂРєРµ Р±РµР· ML-Р·Р°РІРёСЃРёРјРѕСЃС‚РµР№ РІ backend. */
 @Service
 public class FeatureAssociationService {
     private static final int SAMPLE_LIMIT = 5000;
     private static final int MINIMUM_SAMPLE = 30;
     private static final int BINS = 10;
     private static final List<Feature> NUMERIC = List.of(
-            new Feature("priceMdl", "Цена MDL"), new Feature("pricePerM2Mdl", "Цена за м²"),
-            new Feature("totalAreaM2", "Общая площадь"), new Feature("rooms", "Комнаты"),
-            new Feature("bathrooms", "Санузлы"), new Feature("floor", "Этаж"),
-            new Feature("floorsTotal", "Этажей в доме"), new Feature("livingAreaM2", "Жилая площадь"),
-            new Feature("landAreaM2", "Площадь участка"), new Feature("amenityCount", "Количество удобств"),
-            new Feature("observationAgeDays", "Возраст наблюдения"),
-            new Feature("distanceToCenterKm", "Расстояние до Кишинёва"),
-            new Feature("nearbyListings1Km", "Объявлений рядом")
+            new Feature("priceMdl", "Р¦РµРЅР° MDL"), new Feature("pricePerM2Mdl", "Р¦РµРЅР° Р·Р° РјВІ"),
+            new Feature("totalAreaM2", "РћР±С‰Р°СЏ РїР»РѕС‰Р°РґСЊ"), new Feature("rooms", "РљРѕРјРЅР°С‚С‹"),
+            new Feature("bathrooms", "РЎР°РЅСѓР·Р»С‹"), new Feature("floor", "Р­С‚Р°Р¶"),
+            new Feature("floorsTotal", "Р­С‚Р°Р¶РµР№ РІ РґРѕРјРµ"), new Feature("livingAreaM2", "Р–РёР»Р°СЏ РїР»РѕС‰Р°РґСЊ"),
+            new Feature("landAreaM2", "РџР»РѕС‰Р°РґСЊ СѓС‡Р°СЃС‚РєР°"), new Feature("amenityCount", "РљРѕР»РёС‡РµСЃС‚РІРѕ СѓРґРѕР±СЃС‚РІ"),
+            new Feature("observationAgeDays", "Р’РѕР·СЂР°СЃС‚ РЅР°Р±Р»СЋРґРµРЅРёСЏ"),
+            new Feature("distanceToCenterKm", "Р Р°СЃСЃС‚РѕСЏРЅРёРµ РґРѕ РљРёС€РёРЅС‘РІР°"),
+            new Feature("nearbyListings1Km", "РћР±СЉСЏРІР»РµРЅРёР№ СЂСЏРґРѕРј")
     );
     private static final List<Feature> CATEGORICAL = List.of(
-            new Feature("propertyType", "Тип недвижимости"), new Feature("region", "Регион"),
-            new Feature("district", "Район"), new Feature("renovationLevel", "Ремонт"),
-            new Feature("buildingType", "Тип здания"), new Feature("condition", "Состояние"),
-            new Feature("sellerCategory", "Категория продавца"), new Feature("housingStock", "Жилой фонд")
+            new Feature("propertyType", "РўРёРї РЅРµРґРІРёР¶РёРјРѕСЃС‚Рё"), new Feature("region", "Р РµРіРёРѕРЅ"),
+            new Feature("district", "Р Р°Р№РѕРЅ"), new Feature("renovationLevel", "Р РµРјРѕРЅС‚"),
+            new Feature("buildingType", "РўРёРї Р·РґР°РЅРёСЏ"), new Feature("condition", "РЎРѕСЃС‚РѕСЏРЅРёРµ"),
+            new Feature("sellerCategory", "РљР°С‚РµРіРѕСЂРёСЏ РїСЂРѕРґР°РІС†Р°"), new Feature("housingStock", "Р–РёР»РѕР№ С„РѕРЅРґ")
     );
 
     private final JdbcTemplate jdbc;
@@ -267,7 +267,7 @@ public class FeatureAssociationService {
 
     private QueryParts where(AssociationCriteria criteria) {
         List<Object> parameters = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE pl.reuse_review_pending=FALSE");
         if (criteria.propertyType() != null && !criteria.propertyType().isBlank()) {
             sql.append(" AND pl.property_type=?"); parameters.add(PropertyCategory.valueOf(criteria.propertyType().trim().toUpperCase(Locale.ROOT)).name());
         }

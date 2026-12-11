@@ -61,6 +61,17 @@ class GraphQlCatalogClientTest {
                 .hasMessageContaining("without a required id");
     }
 
+    @Test
+    void rejectsMalformedResponsesWithoutExposingTheirContent() {
+        when(httpClient.postJson(any(URI.class), anyString())).thenReturn(
+                new CatalogHttpResponse(200, HttpHeaders.EMPTY, "{\"data\": private-canary@example.invalid}"));
+
+        assertThatThrownBy(() -> client.discover(request(0)))
+                .isInstanceOf(CatalogContractException.class)
+                .hasMessage("Unable to serialize or parse the GraphQL catalog contract")
+                .hasNoCause();
+    }
+
     private CatalogRequest request(int skip) {
         return new CatalogRequest("APARTMENT", ListingSource.SOURCE_999_MD, PropertyCategory.APARTMENT, 1404,
                 "SORT_ADS_DATE_ASC", skip, 100);

@@ -1,0 +1,3 @@
+**APPROVE** — static safety review of the requested script hash. No findings within the bounded-run safety scope. Runtime remains **NOT RUN**.
+
+The script pins both images, constrains the containers, verifies run labels and network/mount configuration, and checks ownership before cleanup. The inner snippet’s `import json` supports its payload, which contains only synthetic fixture data. The prior reviewed source is not available as a clean Git diff, so comparison relies on the recorded review and the requested narrow change.
