@@ -1,0 +1,75 @@
+{
+  "acceptance": "NOT_ESTABLISHED",
+  "design": "WIN32_CTYPE_APPCONTAINER_JOB_STARTUPINFOEX",
+  "design_implemented": false,
+  "independent_review_and_coordinator_probe_authorization": "REQUIRED_BEFORE_ANY_OS_PROBE",
+  "native_launcher_implemented": false,
+  "os_probes_executed": false,
+  "real_training": "BLOCKED",
+  "revision": "R4-runtime-followup",
+  "runtime_snapshot": {
+    "base_root": "D:\\Miniconda3",
+    "file_count": 43150,
+    "max_file_count": 50000,
+    "root": "D:\\Miniconda3",
+    "sha256": "11ca0f19bf0952166c9d591d9a39a0e892fcb833d95b399996220cd899946cc5",
+    "total_bytes": 1517278621,
+    "max_bytes": 2147483648
+  },
+  "status": "OFFLINE_RUNTIME_PREFLIGHT_COMPLETE_OS_LAUNCHER_AND_PROBES_NOT_RUN",
+  "toolchain_check": {
+    "python_ctypes_windll": true,
+    "pywin32": false,
+    "listed_compilers_and_windows_sandbox_found": false,
+    "required_win32_api_exports_present": true
+  },
+  "checks": [
+    {
+      "command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m unittest ml.p02.tests.test_catboost_experiment -v",
+      "result": "PASS: 27 tests in 1.434 seconds"
+    },
+    {
+      "command": "D:/Miniconda3/python.exe -B -c \"from ml.p02.catboost_experiment import _runtime_snapshot; import json; digest,summary=_runtime_snapshot(); print(json.dumps({'sha256':digest,**summary},sort_keys=True))\"",
+      "result": "PASS: completed exact bounded snapshot; 43,150 files; 1,517,278,621 bytes"
+    },
+    {
+      "command": "D:/Miniconda3/python.exe -B -m py_compile ml/p02/catboost_experiment.py ml/p02/catboost_supervisor.py ml/p02/tests/test_catboost_experiment.py",
+      "result": "PASS"
+    }
+  ],
+  "blockers_preserved": [
+    "GR-001.5 trusted broker and native-handle effective-access verification absent",
+    "GR-001.6 native launcher and reviewed OS-isolation evidence absent"
+  ],
+  "api_exports": {
+    "kernel32": [
+      "CreateProcessW",
+      "InitializeProcThreadAttributeList",
+      "UpdateProcThreadAttribute",
+      "AssignProcessToJobObject",
+      "SetInformationJobObject"
+    ],
+    "userenv": [
+      "CreateAppContainerProfile",
+      "DeriveAppContainerSidFromAppContainerName"
+    ],
+    "advapi32": [
+      "CreateRestrictedToken",
+      "GetTokenInformation",
+      "SetSecurityInfo",
+      "AccessCheck"
+    ]
+  },
+  "current_sha256": {
+    "ml/p02/catboost_experiment.py": "1141d413de2ac25583b54873177331c6ad1705c8264cfda29263b68030bfbc7b",
+    "ml/p02/catboost_supervisor.py": "23d5d2b0354b9cf419326a0da5778c8038ebf6dd20aea8bf13c6b494ad6bc001",
+    "ml/p02/tests/test_catboost_experiment.py": "b3af0ba5ca05654b096e239616fb899a68fe88c7a42100973aa911f05a8fd0bd",
+    "docs/evidence/p02/catboost-experiment/handoff-r4-runtime-followup.md": "bb9f9736bd9d6ebd2b61e745f2179bd525752df9248c610ccef8484190cab918"
+  },
+  "acceptance_matrix_audit": {
+    "summary_rows": 47,
+    "unique_ids": 47,
+    "status": "47 Неподтверждено",
+    "acceptance_changed": false
+  }
+}

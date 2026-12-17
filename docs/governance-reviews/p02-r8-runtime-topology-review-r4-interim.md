@@ -1,0 +1,11 @@
+# Interim independent review of runtime topology R4
+
+The independent reviewer sent the following message before its session failed at the usage limit. It did not deliver a final verdict document. The message is preserved verbatim below. No execution grant was issued.
+
+## Independent message
+
+Exact R4 evidence: manifest/contract match requested SHA, all 31 listed file hashes match, HEAD 623f3d494d864e529a3f032c93646ecfe3ef37e5 (R4 runner/worker/package untracked). Fresh local results exit 0: 38 topology/worker/export tests, 56 legacy/tooling tests, controller --preflight-only READY_FOR_ISOLATION_REVIEW (all runtime claims false), governance --check 47. Offline evidence VERIFIED; isolation review FAIL / runtime NOT RUN. Blocking EV-001 findings: (1) controller 442–451/670–671 checks only three Windows firewall profiles plus nonempty digest, no policy bytes/hash verification or effective forwarding verification on Docker Linux bridge; 140–149 ignores IPAM, 478–482 and worker 333–335 check IPv4 default only; post-restore 305–307 rechecks network only, not endpoints/ports. (2) controller 530–542/550–573 checks two ACEs on the directory and key, but no effective owner, required inheritance scope/propagation, post-bind/final output ACLs, or worker UID 65534 read/write verification; CLI resolves original key before symlink check (692), defeating it. (3) PostgreSQL trust network user is same bootstrap/restore user (404, 492; worker DSN 323): SQL files are SELECT and worker sets transaction READ ONLY, but DB privileges do not enforce worker read-only. (4) controller finally 321–355 performs control/partial file deletion even if verify input/output prep failed and directory was never owned, and 535–537 rejects preexisting token dir but finally can then delete its allowlisted contents. It also retains success/exit 0 after cleanup or receipt failures (312–355, 694), checks no container membership in verify_owned_container 623–628, and never uses the 120-second cleanup reserve (365–370, 689). Runtime remains blocked by open policy, null firewall pin and lack of grant; no Docker/DB/backup body read performed.
+
+## Review session termination
+
+The final tool notification reported a usage-limit error. The review remains incomplete. The confirmed source findings can be corrected before a fresh independent review of the next frozen snapshot.

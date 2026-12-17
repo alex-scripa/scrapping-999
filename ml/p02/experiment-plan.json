@@ -1,0 +1,49 @@
+{
+  "status": "READY_FOR_EXPERIMENT_REVIEW",
+  "config_version": "p02-catboost-2026-11-05-v2",
+  "authorization": "synthetic validation only until an exact positive snapshot review, one-use grant, and independently reviewed OS supervisor/isolation evidence are verified",
+  "protocol": "docs/p02-experiment-protocol.md (READY_FOR_RE-REVIEW; numeric gates OPEN)",
+  "seed": 20261104,
+  "input": {
+    "source": "one-use R7 R8_CROSS_SECTION_RESEARCH export, supplied later by Coordinator",
+    "mode": "research-only; preserve UNKNOWN_LEGACY; no identity/production claims",
+    "primary_collection": "primary_rows",
+    "sensitivity_collection": "provisional_singleton_sensitivity_rows (count/report only; excluded from primary fit)",
+    "final_holdout_rows_exported": false,
+    "schema": "scripts/p02_r8_research_export_r5.py closed schema",
+    "max_export_bytes": 67108864,
+    "hashes": "require independent expected export SHA-256 and HMAC key fingerprint from Coordinator receipt"
+  },
+  "cohorts": {
+    "segments": ["apartment_sale", "house_sale", "apartment_rent_daily", "house_rent_daily", "apartment_rent_monthly", "house_rent_monthly"],
+    "primary_pair": "six independent segment-level CatBoost/no-geo pairs on identical ordinary train/validation rows with non-null spatial_cell",
+    "coverage_diagnostic": "report geo/missing-geo counts and full-cohort no-geo candidate/baseline errors separately on existing predictions; do not compare different cohorts as a paired effect",
+    "spatial_stress": "six separate paired diagnostics using spatial_train/spatial_holdout assignments; development-only, not final holdout",
+    "groups": "honor exporter assignments; verify no group crosses a split; row/group HMACs are identifiers only"
+  },
+  "target": "EUR amount, EUR/day, or EUR/month according to segment; never pool monetary losses across strata",
+  "predictors": {
+    "numeric": ["area_sqm", "rooms", "floor", "total_floors", "land_area_sqm", "build_year"],
+    "geographic": "spatial_cell only in geography arm; categorical HMAC cell; paired rows only",
+    "forbidden": ["row_key", "group_key", "split", "spatial_split", "target", "label_provenance", "review_status", "sensitivity_tier"]
+  },
+  "model_proposal": {
+    "estimator": "CatBoostRegressor",
+    "configuration": {"loss_function": "MAE", "eval_metric": "MAE", "iterations": 500, "depth": 6, "learning_rate": 0.05, "l2_leaf_reg": 5, "random_strength": 0, "bootstrap_type": "No", "random_seed": 20261104, "thread_count": 2, "allow_writing_files": false},
+    "search": "none; fixed configuration; no early stopping",
+    "baseline": "per-segment training-target median, computed from train only"
+  },
+  "bootstrap": {"resamples": 2000, "confidence": 0.95, "sampling_unit": "whole evaluation groups", "seed": 20261104},
+  "support_policy": {"minimum_train_groups_to_fit": 2, "minimum_evaluation_rows_for_metrics": 1, "minimum_evaluation_groups_for_bootstrap": 2, "low_support_is_quality_failure": false, "empty_or_too_small_status": "INSUFFICIENT_SUPPORT", "one_evaluation_group_status": "UNSTABLE"},
+  "null_policy": {"numeric": "CatBoost native numeric NaN handling; no imputation or scaling", "geography": "null/suppressed spatial_cell excluded from both arms of matched pair and counted in coverage"},
+  "cohort_outputs": {"ordinary_full_cohort_no_geo": "all ordinary train/validation rows, including missing geography; per-segment model vs train-only median", "ordinary_matched_geo_pair": "same non-null-cell ordinary rows/groups in geo and no-geo arms", "spatial_stress_matched_pair": "same non-null-cell spatial_train/spatial_holdout rows/groups in geo and no-geo arms; development diagnostic only"},
+  "metrics": ["MAE in segment-specific target unit", "median APE", "WAPE", "paired group bootstrap geo-minus-no-geo and each candidate-minus-baseline; 2000 group resamples; 95% percentile interval"],
+  "resources": {"cpu_threads": 2, "cpu": 2, "ram_gib": 8, "scratch_gib": 2, "wall_seconds": 7200, "wall_hours": 2, "workers": 1, "network": false, "database": false, "final_holdout": false, "max_input_bytes": 67108864, "max_report_bytes": 1048576, "model_files": false, "enforcement": "in-process checks are defense in depth only; real --train is fail-closed until a separately reviewed OS supervisor proves whole-process wall/RAM/CPU/scratch/network/path isolation"},
+  "synthetic_smoke": {"iterations": 40, "bootstrap_resamples": 100, "wall_seconds": 180, "uses_real_catboost": true, "real_export": false, "database": false},
+  "interpretation": "research diagnostics only; numeric admission/quality gates remain OPEN; do not declare acceptance",
+  "legacy_policy_precedence": "the later 2026-11-05 owner decision authorizes UNKNOWN_LEGACY only in the isolated R8 cross-sectional research sample; no repeat owner approval is requested. Preserve label, candidate-group and research-only provenance; do not claim verified identity, production admission or serving readiness.",
+  "real_training_gate": "fresh exact execution grant must pin the positive human review and machine decision attestation, CLI/engine/R7 validator/plan/dependency artifacts, environment, export SHA-256, key fingerprint and unchanged limits; grant/run ID is atomically consumed before any export read; final holdout remains unexported and unused",
+  "execution_review_artifacts": {"decision_schema": {"verdict": "APPROVE", "scope": "P02_CATBOOST_R8_RESEARCH_ONLY", "review_reference": "exact independent review markdown path", "review_sha256": "exact review hash", "artifact_sha256": "exact runner/engine/R7 validator/plan/lock/wheel manifest hashes"}, "grant_rejects_fail_or_missing_decision": true, "one_use_marker_directory": "docs/evidence/p02/catboost-experiment/consumed-grants", "one_use_marker_creation": "exclusive O_CREAT|O_EXCL before input export bytes are read"},
+  "supervisor_review_gate": {"status": "REQUIRED_BEFORE_LAUNCH_OR_PROBE", "launch_block_reason": "SUPERVISOR_ISOLATION_REVIEW_REQUIRED", "required_evidence": ["whole-child wall watchdog from process creation", "hard 8 GiB memory cap", "two-CPU cap", "2 GiB bounded scratch", "network denied by OS", "workspace/source inputs read-only and report-only write path", "forced timeout and memory-stop termination plus cleanup evidence"]},
+  "dependency_lock": "docs/evidence/p02/catboost-experiment/requirements.lock and wheelhouse-manifest.json; exact PyPI wheel hashes are verified before disposable offline installation"
+}

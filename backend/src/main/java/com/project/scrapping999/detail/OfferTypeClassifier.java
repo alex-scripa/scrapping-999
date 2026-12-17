@@ -21,7 +21,7 @@ public class OfferTypeClassifier {
             case "долгосрочная аренда" -> OfferType.RENT_LONG_TERM;
             case "куплю", "ищу для покупки" -> OfferType.WANTED_TO_BUY;
             case "сниму", "сниму в аренду", "ищу в аренду" -> OfferType.WANTED_TO_RENT;
-            case "обмен" -> OfferType.EXCHANGE;
+            case "обмен", "меняю" -> OfferType.EXCHANGE;
             case "услуги" -> OfferType.SERVICE;
             default -> OfferType.UNKNOWN;
         };

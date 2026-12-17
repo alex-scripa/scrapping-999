@@ -8,9 +8,9 @@
 GET /api/v1/listings
 ```
 
-Параметры: `propertyType`, `offerType`, `region`, `city`, `district`, `minPriceMdl`, `maxPriceMdl`, `minAreaM2`, `maxAreaM2`, `rooms`, `isActive`, `q`, `page`, `size`, `sort`.
+Параметры: `propertyType`, `offerType`, `region`, `city`, `districts`, `minPriceMdl`, `maxPriceMdl`, `minAreaM2`, `maxAreaM2`, `rooms`, `isActive`, `q`, `page`, `size`, `sort`. Параметр `districts` можно передавать несколько раз; он применяется только при точном контексте `region=Кишинёв мун.` и `city=Кишинёв`.
 
-Размер страницы ограничен 100. Значение по умолчанию — 50. Сортировка по умолчанию — `firstSeenAtAsc`, то есть сначала старые объявления. Доступные варианты: `firstSeenAtAsc`, `firstSeenAtDesc`, `lastSeenAtAsc`, `lastSeenAtDesc`, `priceMdlAsc`, `priceMdlDesc`, `areaAsc`, `areaDesc`.
+Размер страницы ограничен 100. Значение по умолчанию — 50. Сортировка по умолчанию — `firstSeenAtAsc`, то есть сначала старые объявления. Доступные варианты: `firstSeenAtAsc`, `firstSeenAtDesc`, `lastSeenAtAsc`, `lastSeenAtDesc`, `priceMdlAsc`, `priceMdlDesc`, `areaAsc`, `areaDesc`, `titleAsc`, `titleDesc`, `propertyTypeAsc`, `propertyTypeDesc`, `locationAsc`, `locationDesc`, `roomsAsc`, `roomsDesc`.
 
 Ответ содержит `items`, `page`, `size`, `totalElements`, `totalPages` и фактически применённую сортировку.
 
@@ -34,7 +34,7 @@ GET /api/v1/listings/dashboard/summary
 GET /api/v1/data-quality/summary?issueLimit=0
 ```
 
-`facets` возвращает количества по типу недвижимости, типу предложения, региону и городу, а также диапазоны цены и площади. `dashboard/summary` возвращает количество всех/активных объявлений, число точек истории цены, распределение по типам и время последнего наблюдения.
+`facets` возвращает количества по типу недвижимости, типу предложения, региону и городу, а также диапазоны цены и площади. Значения `values.district` возвращаются только для контекста `Кишинёв мун. / Кишинёв`; для Дурлешт и прочих населённых пунктов список пуст. `dashboard/summary` возвращает количество всех/активных объявлений, число точек истории цены, распределение по типам и время последнего наблюдения.
 
 Неверные фильтры, сортировка или размер страницы возвращают HTTP 400 с единым объектом:
 

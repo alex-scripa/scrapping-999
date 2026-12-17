@@ -343,7 +343,10 @@ public class EdaQueryService {
                            (array_agg(ph.amount_mdl ORDER BY ph.valid_from DESC))[1] AS last_price_mdl,
                            count(DISTINCT ph.amount_mdl) AS distinct_prices
                       FROM property_price_history ph
-                      JOIN property_listing pl ON pl.id = ph.listing_id%s
+                      JOIN property_listing pl ON pl.id = ph.listing_id
+                      JOIN property_listing_version v ON v.id=ph.listing_version_id
+                      JOIN property_listing_version current ON current.id=pl.current_version_id%s
+                       AND v.lineage_key=current.lineage_key AND v.review_status IN ('CLEAR','SAME','DIFFERENT')
                      GROUP BY ph.listing_id
                 ), changes AS (
                     SELECT *, ((last_price_mdl - first_price_mdl) / NULLIF(first_price_mdl, 0) * 100) AS change_percent
@@ -485,7 +488,7 @@ public class EdaQueryService {
 
     private QueryParts where(EdaCriteria criteria, boolean withCleaning) {
         List<Object> parameters = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE pl.reuse_review_pending=FALSE");
         if (criteria.propertyType() != null && !criteria.propertyType().isBlank()) {
             sql.append(" AND pl.property_type=?");
             parameters.add(PropertyCategory.valueOf(criteria.propertyType().trim().toUpperCase()).name());

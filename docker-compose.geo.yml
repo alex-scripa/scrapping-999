@@ -1,0 +1,19 @@
+services:
+  geo-importer:
+    build:
+      context: ./ml/geo
+    command: ["/data/moldova.osm.pbf"]
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-scrapping999}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - type: bind
+        source: ${OSM_PBF_PATH:?Set OSM_PBF_PATH to a local Moldova .osm.pbf file}
+        target: /data/moldova.osm.pbf
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy

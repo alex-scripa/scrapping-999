@@ -1,0 +1,115 @@
+{
+  "status": "READY_FOR_EXPERIMENT_REVIEW",
+  "historical_r1_verdict": "FAIL, preserved verbatim; not overwritten",
+  "r1_archive": {
+    "manifest": "docs/evidence/p02/catboost-experiment/reviews/r1/archive/MANIFEST.sha256",
+    "manifest_sha256": "b51172eba970cab9107b7e3e5e84b15b56bba78ecabc7bfec8f574e2e61d1b5c",
+    "files_verified": 9,
+    "files": [
+      {
+        "path": "docs/evidence/p02/catboost-experiment/dependency-plan.md",
+        "sha256": "8e576dcaf5b5390b38daa08b540a064c5872c0a399d0431780cd66290dc15d88"
+      },
+      {
+        "path": "docs/evidence/p02/catboost-experiment/handoff.md",
+        "sha256": "f1465bea0a2b0233da85b0a8bdbfb814a3db600eb96c3b8599ee692422e900ed"
+      },
+      {
+        "path": "docs/governance-reviews/p02-catboost-offline-review-r1.md",
+        "sha256": "62d436bf6273d24215834351ad6141bfa5311c6bf0501d26b41d4cb7e8d9fbaf"
+      },
+      {
+        "path": "ml/p02/__init__.py",
+        "sha256": "df9372841ce3b292321dc84264fe78e15af54cba5e205903f5f00585746dd954"
+      },
+      {
+        "path": "ml/p02/catboost_experiment.py",
+        "sha256": "c37f32f5224f99de63942baa888a8164c1927260b51de53574d2de4453fb2030"
+      },
+      {
+        "path": "ml/p02/experiment-plan.json",
+        "sha256": "6169b6495fc21dd6cdf85efb975ed4922f057222904281327b3308ce6517a058"
+      },
+      {
+        "path": "ml/p02/tests/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "ml/p02/tests/test_catboost_experiment.py",
+        "sha256": "3ab2b9880bb99bcd8629413e29f3b4ed72e7c30a78f872de8b4cda05c13d4c57"
+      },
+      {
+        "path": "scripts/p02_r8_research_export_r5.py",
+        "sha256": "d6920dc30c9894d9875905c5b502b146ba2cd4a2a86e4b512fa3ba97f8dcfca3"
+      }
+    ]
+  },
+  "current_sha256": {
+    "ml/p02/__init__.py": "df9372841ce3b292321dc84264fe78e15af54cba5e205903f5f00585746dd954",
+    "ml/p02/catboost_experiment.py": "5f554edb4155331cece446dd456bb268e3adfd460401505dbf3155ece80a1184",
+    "ml/p02/experiment_engine.py": "b2513d3c3d38c2b4f540bef5d15355775e7e61b5621efa43df2e6ffa8909e57c",
+    "ml/p02/experiment-plan.json": "7bfcbf991969b7353b999bd9a3c1fbf071747eb96e5f8679e2de2692ce83bc71",
+    "ml/p02/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ml/p02/tests/test_catboost_experiment.py": "17b0270112465e1e05543f3fc3c439071a365377d4c095e6f87f7fd4433a5413",
+    "docs/evidence/p02/catboost-experiment/dependency-plan.md": "02d16ca7b4e41e8b7b886fb141bc97e0a3901788516af1602bcad4fa076f0db6",
+    "docs/evidence/p02/catboost-experiment/handoff.md": "8aa66b37e3686082c8abe43acf7da1e515326ca31d10fd6635b539dbef5f34b2",
+    "docs/evidence/p02/catboost-experiment/requirements.lock": "b8a73d0d4f6384be81f25087029600a934d5fcff4a163235e8a4b80cc77d2b86",
+    "docs/evidence/p02/catboost-experiment/wheelhouse-manifest.json": "583869979a878f6519f675d7f0b91f48b1b82ad1c4540210846b58ccdf4f2ee7",
+    "docs\\evidence\\p02\\catboost-experiment\\reports\\synthetic-smoke-20261105-r3.json": "bba9ef0849d6a4d13911a7402e450c2c1a13dff6ffc3556a9b6121f57ed94cf4"
+  },
+  "dependency_verification": {
+    "wheel_count": 18,
+    "pypi_json_digest_matches": "18/18",
+    "total_bytes": 193287542,
+    "pip_check": "No broken requirements found.",
+    "python": "3.14.7",
+    "catboost": "1.2.10",
+    "numpy": "2.5.4",
+    "install_target": "disposable .tmp-p02-catboost-venv only"
+  },
+  "checks": [
+    {
+      "command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m unittest ml.p02.tests.test_catboost_experiment",
+      "exit_code": 0,
+      "result": "Ran 11 tests; OK."
+    },
+    {
+      "command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m ml.p02.catboost_experiment --synthetic-smoke --output docs/evidence/p02/catboost-experiment/reports/synthetic-smoke-20261105-r3.json",
+      "exit_code": 0,
+      "result": {
+        "status": "SYNTHETIC_SMOKE_PASS",
+        "segments": 6,
+        "all_full_matched_spatial_metrics_computed": true,
+        "all_paired_group_bootstraps_computed": true,
+        "runtime": {
+          "cpu_threads": 2,
+          "elapsed_seconds": 1.354054,
+          "ram_cap_bytes": 8589934592,
+          "scratch_files": 0,
+          "wall_seconds_cap": 180
+        },
+        "report_sha256": "bba9ef0849d6a4d13911a7402e450c2c1a13dff6ffc3556a9b6121f57ed94cf4",
+        "report_bytes": 54131,
+        "ids_or_predictions_emitted": false
+      }
+    },
+    {
+      "command": "D:/Miniconda3/python.exe -B -m pip --python .tmp-p02-catboost-venv/Scripts/python.exe check",
+      "exit_code": 0,
+      "result": "No broken requirements found."
+    },
+    {
+      "command": ".tmp-p02-catboost-venv/Scripts/python.exe -c \"import catboost,numpy; import sys; print(sys.version.split()[0],catboost.__version__,numpy.__version__)\"",
+      "exit_code": 0,
+      "result": "3.14.7 1.2.10 2.5.4"
+    }
+  ],
+  "not_performed": [
+    "real R8 export read",
+    "real row fit/predict",
+    "final holdout read",
+    "database access",
+    "export runtime",
+    "production/acceptance decision"
+  ]
+}

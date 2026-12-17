@@ -267,7 +267,7 @@ public class FeatureAssociationService {
 
     private QueryParts where(AssociationCriteria criteria) {
         List<Object> parameters = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE pl.reuse_review_pending=FALSE");
         if (criteria.propertyType() != null && !criteria.propertyType().isBlank()) {
             sql.append(" AND pl.property_type=?"); parameters.add(PropertyCategory.valueOf(criteria.propertyType().trim().toUpperCase(Locale.ROOT)).name());
         }

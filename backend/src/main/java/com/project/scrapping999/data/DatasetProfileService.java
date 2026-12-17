@@ -12,6 +12,10 @@ import java.util.Map;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -22,8 +26,13 @@ public class DatasetProfileService {
     private static final BigDecimal MAXIMUM_AREA = new BigDecimal("5000");
     private static final String SOURCE_WHERE = " WHERE is_active=TRUE AND offer_type='SALE'";
     private static final String CLEAN_WHERE = SOURCE_WHERE
-            + " AND current_price_mdl>0 AND total_area_m2 BETWEEN 5 AND 5000"
+            + " AND reuse_review_pending=FALSE AND availability_status='ACTIVE' AND current_price_mdl>0 AND total_area_m2 BETWEEN 5 AND 5000"
             + " AND (rooms IS NULL OR rooms BETWEEN 1 AND 50)";
+    private static final String TRAINING_WHERE = "p.is_active=TRUE AND p.offer_type='SALE'"
+            + " AND p.reuse_review_pending=FALSE AND p.availability_status='ACTIVE' AND p.current_price_mdl>0"
+            + " AND p.source_price_amount>0 AND p.source_currency IS NOT NULL"
+            + " AND p.total_area_m2 BETWEEN 5 AND 5000"
+            + " AND (p.rooms IS NULL OR p.rooms BETWEEN 1 AND 50)";
 
     private final JdbcTemplate jdbc;
     private final ContentFingerprintService json;
@@ -35,6 +44,7 @@ public class DatasetProfileService {
         this.objectMapper = objectMapper;
     }
 
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public DatasetProfile generate() {
         Instant generatedAt = Instant.now();
         Map<String, Object> summaryRow = jdbc.queryForMap("""
@@ -51,10 +61,25 @@ public class DatasetProfileService {
         long source = number(summaryRow.get("source_listings")).longValue();
         long included = number(summaryRow.get("included_listings")).longValue();
 
-        Map<String, Object> criteria = Map.of("offerType", "SALE", "isActive", true);
-        Map<String, Object> cleaning = Map.of(
-                "positivePriceRequired", true, "minimumAreaM2", MINIMUM_AREA,
-                "maximumAreaM2", MAXIMUM_AREA, "minimumRooms", 1, "maximumRooms", 50);
+        Map<String, Object> criteria = new LinkedHashMap<>();
+        criteria.put("offerType", "SALE");
+        criteria.put("isActive", true);
+        criteria.put("availabilityStatus", "ACTIVE");
+        criteria.put("excludePendingReuseReview", true);
+        criteria.put("target", "ASKING_PRICE_MDL");
+        criteria.put("targetSemantics", "Advertised seller asking price; not a transaction price");
+        criteria.put("datasetAsOf", generatedAt.toString());
+        criteria.put("snapshotSemantics", "Frozen feature and asking-price rows captured when this profile was generated");
+        criteria.put("duplicateHandling", "Freeze confident physical-object group keys so later train/test splits can keep each group together; do not silently drop listings");
+        Map<String, Object> cleaning = new LinkedHashMap<>();
+        cleaning.put("positivePriceRequired", true);
+        cleaning.put("minimumAreaM2", MINIMUM_AREA);
+        cleaning.put("maximumAreaM2", MAXIMUM_AREA);
+        cleaning.put("minimumRooms", 1);
+        cleaning.put("maximumRooms", 50);
+        cleaning.put("excludeSuspectedUnavailable", true);
+        cleaning.put("excludeConfirmedInactive", true);
+        cleaning.put("historicalReplayAvailable", false);
         Map<String, Object> completeness = completeness(source);
         Map<String, Object> distributions = distributions();
         Map<String, Object> summary = new LinkedHashMap<>();
@@ -66,18 +91,135 @@ public class DatasetProfileService {
         DriftProjection drift = drift(included, decimal(summaryRow.get("median_price_mdl")), completeness);
         String version = "sale-active-" + generatedAt.toString().replace(':', '-');
 
-        jdbc.update("""
+        Long profileId = jdbc.queryForObject("""
                 INSERT INTO dataset_profile (
                     dataset_version, generated_at, criteria, cleaning_rules, source_listings,
                     included_listings, excluded_listings, temporal_from, temporal_to,
                     parser_versions, completeness, distributions, summary, drift, drift_status
                 ) VALUES (?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb,
                           ?::jsonb, ?::jsonb, ?)
-                """, version, Timestamp.from(generatedAt), json.json(criteria), json.json(cleaning), source,
+                RETURNING id
+                """, Long.class, version, Timestamp.from(generatedAt), json.json(criteria), json.json(cleaning), source,
                 included, Math.max(0, source - included), summaryRow.get("temporal_from"), summaryRow.get("temporal_to"),
                 json.json(parserVersions), json.json(completeness), json.json(distributions), json.json(summary),
                 json.json(drift.details()), drift.status());
+        captureExamples(profileId, generatedAt);
         return latest();
+    }
+
+    private void captureExamples(long profileId, Instant asOf) {
+        jdbc.update("""
+                INSERT INTO dataset_profile_listing (
+                    dataset_profile_id, listing_id, listing_version_id, source_listing_id, title, physical_object_group_key,
+                    target_price_source_amount, target_price_currency, target_asking_price_mdl,
+                    exchange_rate_date, observed_at, features, parser_version, normalization_version
+                )
+                SELECT ?, p.id, p.current_version_id, p.source_listing_id,
+                       p.title,
+                       CASE WHEN l.object_id IS NOT NULL AND l.match_score >= 0.90 AND o.listing_count > 1
+                            THEN 'OBJECT:' || o.object_key
+                            WHEN v.lineage_key IS NOT NULL THEN 'LINEAGE:' || v.lineage_key
+                            ELSE 'LEGACY_UNKNOWN:' || p.id END,
+                       p.source_price_amount, p.source_currency, p.current_price_mdl,
+                       p.bnm_rate_date, COALESCE(p.last_scraped_at, p.last_seen_at, ?),
+                       jsonb_build_object(
+                           'listingVersionId', p.current_version_id, 'lineageKey', v.lineage_key, 'versionOrigin', v.origin,
+                           'propertyType', p.property_type, 'propertySubtype', p.property_subtype,
+                           'offerType', p.offer_type, 'region', p.region, 'city', p.city,
+                           'locality', p.locality, 'district', p.district, 'subdistrict', p.subdistrict,
+                           'street', p.street, 'latitude', p.latitude, 'longitude', p.longitude,
+                           'locationPrecision', p.location_precision, 'rooms', p.rooms,
+                           'bedrooms', p.bedrooms, 'bathrooms', p.bathrooms,
+                           'totalAreaM2', p.total_area_m2, 'livingAreaM2', p.living_area_m2,
+                           'kitchenAreaM2', p.kitchen_area_m2, 'landAreaM2', p.land_area_m2,
+                           'floor', p.floor, 'floorsTotal', p.floors_total,
+                           'constructionYear', p.construction_year, 'ceilingHeightM', p.ceiling_height_m,
+                           'buildingType', p.building_type, 'housingStock', p.housing_stock,
+                           'condition', p.condition_normalized, 'renovationLevel', p.renovation_level,
+                           'constructionStage', p.construction_stage, 'moveInReady', p.move_in_ready,
+                           'balconyCount', p.balcony_count, 'loggiaCount', p.loggia_count,
+                           'waterSupplyType', p.water_supply_type, 'sewerageType', p.sewerage_type,
+                           'gasSupply', p.gas_supply, 'heatingType', p.heating_type,
+                           'sellerCategory', p.seller_category,
+                           'amenityCount', (SELECT count(*) FROM property_listing_amenity a WHERE a.listing_id=p.id),
+                           'attributeCount', (SELECT count(*) FROM property_listing_attribute a WHERE a.listing_id=p.id),
+                           'derivedFeatures', COALESCE(f.features, '{}'::jsonb),
+                           'geoFeatures', COALESCE(g.features, '{}'::jsonb),
+                           'geoFeaturesAsOf', g.feature_as_of,
+                           'geoMethodVersion', g.method_version,
+                           'geoOsmDatasetSha256', g.osm_dataset_sha256,
+                           'featuresAsOf', COALESCE(p.last_scraped_at, p.last_seen_at, ?)
+                       ), p.parser_version, p.normalization_version
+                  FROM property_listing p
+                  LEFT JOIN property_listing_version v ON v.id=p.current_version_id
+                  LEFT JOIN property_object_listing_link l ON l.listing_id=p.id AND l.match_score >= 0.90
+                  LEFT JOIN property_object o ON o.id=l.object_id
+                  LEFT JOIN LATERAL (
+                      SELECT jsonb_build_object(
+                          'observationAgeDays', pf.observation_age_days, 'floorRatio', pf.floor_ratio,
+                          'isFirstFloor', pf.is_first_floor, 'isTopFloor', pf.is_top_floor,
+                          'areaPerRoom', pf.area_per_room, 'livingAreaShare', pf.living_area_share,
+                          'kitchenAreaShare', pf.kitchen_area_share, 'amenityCount', pf.amenity_count,
+                          'attributeCount', pf.attribute_count, 'qualityScore', pf.quality_score,
+                          'qualityFlags', pf.quality_flags) AS features
+                        FROM property_listing_feature pf WHERE pf.listing_id=p.id AND pf.computed_at >= v.observed_at
+                       ORDER BY pf.computed_at DESC, pf.feature_version DESC LIMIT 1
+                  ) f ON TRUE
+                  LEFT JOIN LATERAL (
+                      SELECT jsonb_build_object(
+                          'comparableCount500m', ge.comparable_count_500m,
+                          'comparableCount1km', ge.comparable_count_1km,
+                          'comparableCount3km', ge.comparable_count_3km,
+                          'medianPricePerM2Mdl500m', ge.median_price_per_m2_500m_mdl,
+                          'medianPricePerM2Mdl1km', ge.median_price_per_m2_1km_mdl,
+                          'medianPricePerM2Mdl3km', ge.median_price_per_m2_3km_mdl,
+                          'comparableCount1km30d', ge.comparable_count_1km_30d,
+                          'medianPricePerM2Mdl1km30d', ge.median_price_per_m2_1km_30d_mdl,
+                          'comparableCount1km60d', ge.comparable_count_1km_60d,
+                          'medianPricePerM2Mdl1km60d', ge.median_price_per_m2_1km_60d_mdl,
+                          'comparableCount1km90d', ge.comparable_count_1km_90d,
+                          'medianPricePerM2Mdl1km90d', ge.median_price_per_m2_1km_90d_mdl,
+                          'weightedMedianPricePerM2Mdl1km', ge.weighted_median_price_per_m2_1km_mdl,
+                          'medianComparableAgeDays1km', ge.median_comparable_price_age_days_1km,
+                          'similarComparableCount1km', ge.similar_comparable_count_1km,
+                          'medianSimilarPricePerM2Mdl1km', ge.median_similar_price_per_m2_1km_mdl,
+                          'nearestSchoolM', ge.nearest_school_m,
+                          'nearestKindergartenM', ge.nearest_kindergarten_m,
+                          'nearestTransportM', ge.nearest_transport_m,
+                          'nearestSupermarketM', ge.nearest_supermarket_m,
+                          'nearestPharmacyM', ge.nearest_pharmacy_m,
+                          'nearestParkM', ge.nearest_park_m,
+                          'nearestHealthcareM', ge.nearest_healthcare_m,
+                          'schoolCount0To250m', ge.school_count_0_250m,
+                          'schoolCount250To500m', ge.school_count_250_500m,
+                          'schoolCount500mTo1km', ge.school_count_500m_1km,
+                          'kindergartenCount0To250m', ge.kindergarten_count_0_250m,
+                          'kindergartenCount250To500m', ge.kindergarten_count_250_500m,
+                          'kindergartenCount500mTo1km', ge.kindergarten_count_500m_1km,
+                          'transportCount0To250m', ge.transport_count_0_250m,
+                          'transportCount250To500m', ge.transport_count_250_500m,
+                          'transportCount500mTo1km', ge.transport_count_500m_1km,
+                          'supermarketCount0To250m', ge.supermarket_count_0_250m,
+                          'supermarketCount250To500m', ge.supermarket_count_250_500m,
+                          'supermarketCount500mTo1km', ge.supermarket_count_500m_1km,
+                          'pharmacyCount0To250m', ge.pharmacy_count_0_250m,
+                          'pharmacyCount250To500m', ge.pharmacy_count_250_500m,
+                          'pharmacyCount500mTo1km', ge.pharmacy_count_500m_1km,
+                          'parkCount0To250m', ge.park_count_0_250m,
+                          'parkCount250To500m', ge.park_count_250_500m,
+                          'parkCount500mTo1km', ge.park_count_500m_1km,
+                          'healthcareCount0To250m', ge.healthcare_count_0_250m,
+                          'healthcareCount250To500m', ge.healthcare_count_250_500m,
+                          'healthcareCount500mTo1km', ge.healthcare_count_500m_1km
+                      ) AS features, ge.feature_as_of, ge.method_version, ge.osm_dataset_sha256
+                        FROM property_model_geo_feature ge
+                       WHERE ge.listing_id=p.id AND ge.feature_as_of >= v.observed_at
+                         AND ge.feature_as_of <= COALESCE(p.last_scraped_at, p.last_seen_at, ?)
+                       ORDER BY ge.feature_as_of DESC LIMIT 1
+                  ) g ON TRUE
+                 WHERE %s
+                ON CONFLICT (dataset_profile_id, listing_id) DO NOTHING
+                """.formatted(TRAINING_WHERE), profileId, Timestamp.from(asOf), Timestamp.from(asOf), Timestamp.from(asOf));
     }
 
     public DatasetProfile latest() {
@@ -102,6 +244,44 @@ public class DatasetProfileService {
                        summary::text, drift::text, drift_status
                   FROM dataset_profile ORDER BY generated_at DESC, id DESC LIMIT ?
                 """, (rs, rowNum) -> profile(rs), Math.max(1, Math.min(limit, 100)));
+    }
+
+    public DatasetExamplesPage examples(long profileId, int page, int size, String sort, String direction) {
+        if (page < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be zero or greater");
+        int boundedSize = Math.max(1, Math.min(size, 200));
+        String requestedSort = sort == null || sort.isBlank() ? "observedAt" : sort;
+        String sortColumn = switch (requestedSort) {
+            case "sourceListingId" -> "source_listing_id";
+            case "askingPriceMdl" -> "target_asking_price_mdl";
+            case "observedAt" -> "observed_at";
+            case "listingId" -> "listing_id";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "sort must be sourceListingId, askingPriceMdl, observedAt, or listingId");
+        };
+        String sortDirection;
+        if (direction == null || direction.isBlank() || "desc".equalsIgnoreCase(direction)) sortDirection = "DESC";
+        else if ("asc".equalsIgnoreCase(direction)) sortDirection = "ASC";
+        else throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "direction must be asc or desc");
+        Integer profileExists = jdbc.queryForObject("SELECT count(*) FROM dataset_profile WHERE id=?", Integer.class, profileId);
+        if (profileExists == null || profileExists == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Dataset profile not found: " + profileId);
+        }
+        Long totalValue = jdbc.queryForObject("SELECT count(*) FROM dataset_profile_listing WHERE dataset_profile_id=?",
+                Long.class, profileId);
+        long total = totalValue == null ? 0L : totalValue;
+        long offset = (long) page * boundedSize;
+        List<Map<String, Object>> items = jdbc.queryForList("""
+                SELECT id, listing_id, listing_version_id, source_listing_id, title, physical_object_group_key,
+                       target_price_source_amount, target_price_currency, target_asking_price_mdl,
+                       exchange_rate_date, observed_at, features::text AS features,
+                       parser_version, normalization_version
+                  FROM dataset_profile_listing
+                 WHERE dataset_profile_id=?
+                """ + " ORDER BY " + sortColumn + " " + sortDirection + " NULLS LAST, id ASC LIMIT ? OFFSET ?",
+                profileId, boundedSize, offset);
+        for (Map<String, Object> item : items) item.put("features", read((String) item.get("features")));
+        return new DatasetExamplesPage(items, page, boundedSize, total,
+                (int) Math.ceil((double) total / boundedSize), requestedSort + ":" + sortDirection.toLowerCase());
     }
 
     private DatasetProfile profile(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -219,6 +399,8 @@ public class DatasetProfileService {
     }
 
     private record DriftProjection(String status, Map<String, Object> details) { }
+    public record DatasetExamplesPage(List<Map<String, Object>> items, int page, int size,
+                                      long totalElements, int totalPages, String sort) { }
     public record DatasetProfile(long id, String datasetVersion, Instant generatedAt, JsonNode criteria,
                                  JsonNode cleaningRules, long sourceListings, long includedListings,
                                  long excludedListings, Instant temporalFrom, Instant temporalTo,

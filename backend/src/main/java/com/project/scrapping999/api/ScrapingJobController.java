@@ -17,8 +17,9 @@ public class ScrapingJobController {
 
     @GetMapping
     @Operation(summary = "Получить последние discovery/detail задания")
-    public List<Map<String, Object>> list(@RequestParam(defaultValue = "50") int limit) {
-        return jobs.list(limit);
+    public List<Map<String, Object>> list(@RequestParam(defaultValue = "50") int limit,
+                                          @RequestParam(required = false) String runType) {
+        return jobs.list(limit, runType);
     }
 
     @GetMapping("/overview")

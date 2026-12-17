@@ -58,6 +58,7 @@ export const statusLabel = (value: string) =>
     CANCELLING: 'Останавливается',
     CANCELLED: 'Остановлено',
     SUCCESS: 'Завершено',
+    SUCCEEDED: 'Готово',
     PARTIAL_SUCCESS: 'Частично',
     FAILED: 'Ошибка',
     PENDING: 'Ожидает',

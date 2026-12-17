@@ -32,7 +32,7 @@ catalog discovery
 
 ### Discovery
 
-Discovery reads catalog pages through the approved public GraphQL request. It records the source ID, canonical URL, preview title/price/currency, property category, catalog segment, and run counters. Re-discovery updates the existing queue record rather than creating a duplicate.
+Discovery reads catalog pages through the approved public GraphQL request, using the configured oldest-first sort. After an initial/full sweep it probes the catalog count and scans from the recent tail with a two-page overlap; a full reconciliation runs every 24 hours by default. Checkpoints advance only after the scan reaches its intended end. It records the source ID, canonical URL, preview title/price/currency, property category, catalog segment, scan mode, and run counters. Re-discovery updates the existing queue record rather than creating a duplicate.
 
 The natural identity is `(source, source_listing_id)`. Discovery is safe to repeat and uses stable oldest-first catalog sorting. Detail pages are not downloaded during discovery.
 
@@ -77,7 +77,7 @@ The research layer is derived and rebuildable. It includes:
 ## Operational guarantees
 
 - global request limiter shared by discovery, detail, BNM and retries;
-- configurable 100 requests/minute, 600 ms minimum interval and one concurrent request by default;
+- configurable 200 requests/minute, 300 ms minimum interval and one concurrent request by default;
 - only transient timeout, 429 and selected 5xx responses are retried;
 - 403/CAPTCHA/anti-bot responses stop the affected run;
 - queue upserts do not reset terminal states;

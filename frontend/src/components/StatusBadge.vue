@@ -5,11 +5,12 @@ import { statusLabel } from '../utils/format'
 const props = defineProps<{ status: string }>()
 
 const tone = computed(() => {
-  if (['SUCCESS', 'COMPLETED'].includes(props.status)) return 'success'
-  if (['RUNNING', 'PROCESSING'].includes(props.status)) return 'info'
-  if (['QUEUED', 'PENDING', 'CANCELLING', 'RETRY', 'PARTIAL_SUCCESS'].includes(props.status)) return 'warning'
-  if (['FAILED'].includes(props.status)) return 'danger'
-  return 'neutral'
+  // Tones match the .status-badge--* classes in style.css.
+  if (['SUCCESS', 'SUCCEEDED', 'COMPLETED'].includes(props.status)) return 'green'
+  if (['RUNNING', 'PROCESSING'].includes(props.status)) return 'blue'
+  if (['QUEUED', 'PENDING', 'CANCELLING', 'RETRY', 'PARTIAL_SUCCESS'].includes(props.status)) return 'amber'
+  if (['FAILED'].includes(props.status)) return 'red'
+  return 'gray'
 })
 </script>
 

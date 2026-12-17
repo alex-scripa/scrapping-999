@@ -18,12 +18,17 @@ public class DerivedFeatureService {
     public int rebuild() {
         return jdbc.update("""
                 WITH price_stats AS (
-                    SELECT listing_id,
+                    SELECT h.listing_id,
                            count(DISTINCT amount_mdl) - 1 AS price_change_count,
                            (array_agg(amount_mdl ORDER BY valid_from ASC))[1] AS first_price,
                            (array_agg(amount_mdl ORDER BY valid_from DESC))[1] AS last_price
-                      FROM property_price_history
-                     GROUP BY listing_id
+                      FROM property_price_history h
+                      JOIN property_listing_version v ON v.id=h.listing_version_id
+                      JOIN property_listing p ON p.id=h.listing_id
+                      JOIN property_listing_version current ON current.id=p.current_version_id
+                     WHERE v.lineage_key=current.lineage_key AND v.review_status IN ('CLEAR','SAME','DIFFERENT')
+                       AND p.reuse_review_pending=FALSE
+                     GROUP BY h.listing_id
                 ), attribute_stats AS (
                     SELECT listing_id, count(*) AS attribute_count
                       FROM property_listing_attribute GROUP BY listing_id

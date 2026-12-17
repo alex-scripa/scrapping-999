@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+SCRIPT="scripts/update_progress_artifacts.py"
+if [ ! -f "$SCRIPT" ]; then
+  echo '[governance] progress script missing; refusing to claim verification.' >&2
+  exit 1
+fi
+if [ -x .venv/bin/python ]; then PY=.venv/bin/python
+elif [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe
+elif command -v python3 >/dev/null 2>&1; then PY="$(command -v python3)"
+elif command -v python >/dev/null 2>&1; then PY="$(command -v python)"
+else echo '[governance] Python missing' >&2; exit 1; fi
+ACCEPT=docs/acceptance.md
+if [ ! -f "$ACCEPT" ]; then ACCEPT=acceptance.md; fi
+if [ ! -f "$ACCEPT" ]; then echo '[governance] acceptance missing' >&2; exit 1; fi
+# Refuse to accidentally mix unstaged content into a commit.
+if ! git diff --quiet -- "$ACCEPT" CHANGELOG.md; then
+  echo '[governance] unstaged acceptance/CHANGELOG edits detected: stage intentional complete changes first.' >&2
+  exit 1
+fi
+"$PY" "$SCRIPT" --write-summary
+"$PY" "$SCRIPT" --check
+# Only stage a summary change; never silently create a changelog entry.
+if ! git diff --quiet -- "$ACCEPT"; then
+  git add -- "$ACCEPT"
+fi

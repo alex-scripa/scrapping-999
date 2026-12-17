@@ -15,8 +15,10 @@ import HistogramChart from '../components/HistogramChart.vue'
 import LoadingPanel from '../components/LoadingPanel.vue'
 import MarketTrendChart from '../components/MarketTrendChart.vue'
 import PriceAreaScatter from '../components/PriceAreaScatter.vue'
+import SortableHeader from '../components/SortableHeader.vue'
 import StatCard from '../components/StatCard.vue'
 import { formatDate, formatDecimal, formatInteger, formatMdl, formatPercent, offerLabel, propertyLabel } from '../utils/format'
+import { useSortableRows } from '../utils/sortableTable'
 
 const data = ref<EdaOverview | null>(null)
 const associations = ref<AssociationOverview | null>(null)
@@ -44,8 +46,32 @@ const associationMatrix = computed<CorrelationMatrix | null>(() => {
   if (!associations.value) return null
   return associations.value[associationMethod.value]
 })
-const targetAssociations = computed(() => [...(associations.value?.targetAssociations || [])]
-  .sort((left, right) => (right.mutualInformation || 0) - (left.mutualInformation || 0)))
+const targetAssociations = computed(() => [...(associations.value?.targetAssociations || [])])
+const { rows: sortedAssociations, sortBy: sortAssociationsBy, directionFor: associationSortDirection } = useSortableRows(
+  () => targetAssociations.value,
+  {
+    feature: (item) => item.label,
+    type: (item) => item.featureType,
+    mutualInformation: (item) => item.mutualInformation,
+    pearson: (item) => item.pearson,
+    spearman: (item) => item.spearman,
+    sampleSize: (item) => item.sampleSize,
+  },
+  'mutualInformation',
+  'desc',
+)
+const { rows: sortedOutliers, sortBy: sortOutliersBy, directionFor: outlierSortDirection } = useSortableRows(
+  () => data.value?.outliers || [],
+  {
+    listing: (item) => item.title || item.sourceListingId,
+    type: (item) => item.propertyType,
+    area: (item) => item.areaM2,
+    pricePerM2: (item) => item.pricePerM2Mdl,
+    deviation: (item) => item.deviationMdl,
+  },
+  'deviation',
+  'desc',
+)
 
 const fieldLabels: Record<string, string> = {
   current_price_mdl: 'Цена в MDL', total_area_m2: 'Общая площадь', rooms: 'Комнаты', region: 'Регион',
@@ -162,6 +188,9 @@ onMounted(async () => {
     <LoadingPanel v-if="loading" text="Рассчитываем статистику по выборке…" />
     <ErrorPanel v-else-if="error" :message="error" @retry="load" />
     <template v-else-if="data">
+      <div v-if="data.summary.totalListings === 0" class="notice notice--info" role="status">
+        По выбранным фильтрам объявлений нет. Измените условия среза и пересчитайте исследование.
+      </div>
       <section class="panel cleaning-panel" :class="{ 'cleaning-panel--off': !data.cleaning.applied }">
         <div class="cleaning-summary">
           <div class="cleaning-icon"><CheckCircle2 v-if="data.cleaning.applied" :size="25" /><FilterX v-else :size="25" /></div>
@@ -257,9 +286,16 @@ onMounted(async () => {
           <div class="panel__header"><div><span class="section-kicker">Отбор признаков</span><h3>Связь с целевой переменной «цена за м²»</h3></div><span>MI учитывает нелинейные зависимости</span></div>
           <div class="table-scroll">
             <table class="data-table association-table">
-              <thead><tr><th>Признак</th><th>Тип</th><th>Mutual information</th><th>Пирсон</th><th>Спирмен</th><th>n</th></tr></thead>
+              <thead><tr>
+                <SortableHeader label="Признак" :direction="associationSortDirection('feature')" @sort="sortAssociationsBy('feature')" />
+                <SortableHeader label="Тип" :direction="associationSortDirection('type')" @sort="sortAssociationsBy('type')" />
+                <SortableHeader label="Mutual information" :direction="associationSortDirection('mutualInformation')" @sort="sortAssociationsBy('mutualInformation')" />
+                <SortableHeader label="Пирсон" :direction="associationSortDirection('pearson')" @sort="sortAssociationsBy('pearson')" />
+                <SortableHeader label="Спирмен" :direction="associationSortDirection('spearman')" @sort="sortAssociationsBy('spearman')" />
+                <SortableHeader label="n" :direction="associationSortDirection('sampleSize')" @sort="sortAssociationsBy('sampleSize')" />
+              </tr></thead>
               <tbody>
-                <tr v-for="item in targetAssociations" :key="item.code">
+                <tr v-for="item in sortedAssociations" :key="item.code">
                   <td><strong>{{ item.label }}</strong><small>{{ item.code }}</small></td>
                   <td>{{ item.featureType === 'NUMERIC' ? 'Числовой' : 'Категориальный' }}</td>
                   <td><strong>{{ formatDecimal(item.mutualInformation) }}</strong></td>
@@ -280,7 +316,7 @@ onMounted(async () => {
           <BoxPlotChart :groups="boxPlotGroups" :label-kind="boxPlotDimension" />
           <p class="panel__footer">Коробка показывает Q1–Q3, линия — медиану, «усы» ограничены правилом 1,5×IQR.</p>
         </article>
-        <article class="panel"><div class="panel__header"><div><span class="section-kicker">География</span><h3>Координатная карта выборки</h3></div><span>{{ formatInteger(data.geoPoints.length) }} точек</span></div><GeoMapChart :points="data.geoPoints" /><p class="panel__footer">Схематичное распределение по координатам без внешних картографических запросов.</p></article>
+        <article class="panel"><div class="panel__header"><div><span class="section-kicker">География · аналитический срез</span><h3>Распределение цены по координатам</h3></div><span>{{ formatInteger(data.geoPoints.length) }} точек</span></div><GeoMapChart :points="data.geoPoints" /><p class="panel__footer">Это график широты и долготы ограниченного очищенного среза, а не полная карта. Полная интерактивная карта доступна в разделе «Карта объявлений».</p></article>
       </section>
 
       <section class="eda-chart-grid">
@@ -303,14 +339,21 @@ onMounted(async () => {
         <article class="panel">
           <div class="panel__header"><div><span class="section-kicker">IQR-метод</span><h3>Наиболее сильные выбросы цены за м²</h3></div><span>Проверять, не удалять автоматически</span></div>
           <div class="table-scroll">
-            <table class="data-table eda-outliers"><thead><tr><th>Объявление</th><th>Тип</th><th>Площадь</th><th>Цена за м²</th></tr></thead><tbody>
-              <tr v-for="item in data.outliers" :key="item.id" class="clickable-row" @click="$router.push(`/listings/${item.id}`)">
+            <table class="data-table eda-outliers"><thead><tr>
+              <SortableHeader label="Объявление" :direction="outlierSortDirection('listing')" @sort="sortOutliersBy('listing')" />
+              <SortableHeader label="Тип" :direction="outlierSortDirection('type')" @sort="sortOutliersBy('type')" />
+              <SortableHeader label="Площадь" :direction="outlierSortDirection('area')" @sort="sortOutliersBy('area')" />
+              <SortableHeader label="Цена за м²" :direction="outlierSortDirection('pricePerM2')" @sort="sortOutliersBy('pricePerM2')" />
+              <SortableHeader label="Отклонение от медианы" :direction="outlierSortDirection('deviation')" @sort="sortOutliersBy('deviation')" />
+            </tr></thead><tbody>
+              <tr v-for="item in sortedOutliers" :key="item.id" class="clickable-row" @click="$router.push(`/listings/${item.id}`)">
                 <td><strong>{{ item.title || item.sourceListingId }}</strong><small>999.md · {{ item.sourceListingId }}</small></td>
                 <td>{{ propertyLabel(item.propertyType) }}<small>{{ offerLabel(item.offerType) }}</small></td>
                 <td>{{ formatDecimal(item.areaM2) }} м²</td>
                 <td><strong>{{ formatMdl(item.pricePerM2Mdl) }}</strong></td>
+                <td>{{ formatMdl(item.deviationMdl) }}</td>
               </tr>
-              <tr v-if="!data.outliers.length"><td colspan="4" class="empty-cell">IQR-выбросы не обнаружены</td></tr>
+              <tr v-if="!data.outliers.length"><td colspan="5" class="empty-cell">IQR-выбросы не обнаружены</td></tr>
             </tbody></table>
           </div>
         </article>

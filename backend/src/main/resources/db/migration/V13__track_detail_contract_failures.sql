@@ -1,0 +1,1 @@
+ALTER TABLE scraping_job ADD COLUMN failed_count BIGINT NOT NULL DEFAULT 0;

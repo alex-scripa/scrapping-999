@@ -77,7 +77,7 @@ public class DataIntelligenceQueryService {
                        link.match_reasons::text
                   FROM property_object_listing_link link
                   JOIN property_object object ON object.id=link.object_id
-                 WHERE link.listing_id=?
+                 WHERE link.listing_id=? AND EXISTS (SELECT 1 FROM property_listing p WHERE p.id=link.listing_id AND p.reuse_review_pending=FALSE)
                 """, listingId);
         if (rows.isEmpty()) return Map.of();
         Map<String, Object> result = new LinkedHashMap<>(rows.get(0));
@@ -88,7 +88,7 @@ public class DataIntelligenceQueryService {
                        pl.is_active, link.match_score, link.match_method
                   FROM property_object_listing_link link
                   JOIN property_listing pl ON pl.id=link.listing_id
-                 WHERE link.object_id=? ORDER BY pl.id
+                 WHERE link.object_id=? AND pl.reuse_review_pending=FALSE ORDER BY pl.id
                 """, objectId));
         return result;
     }

@@ -18,7 +18,6 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,14 +33,16 @@ public class DetailProcessingService {
     private final PropertyNormalizer normalizer;
     private final ListingValidator validator;
     private final ListingPersistenceService persistence;
-    private final JdbcTemplate jdbc;
+    private final ListingAvailabilityService availability;
+    private final DetailQueueLeaseService leases;
     private final ScrapingRunRepository runRepository;
 
     public DetailProcessingService(ListingDiscoveryQueueRepository queue, CatalogHttpClient http, DetailPageParser parser, BnmExchangeRateClient bnmRates,
                                    PropertyNormalizer normalizer, ListingValidator validator, ListingPersistenceService persistence,
-                                   JdbcTemplate jdbc, ScrapingRunRepository runRepository) {
+                                   ListingAvailabilityService availability, DetailQueueLeaseService leases, ScrapingRunRepository runRepository) {
         this.queue = queue; this.http = http; this.parser = parser; this.bnmRates = bnmRates; this.normalizer = normalizer;
-        this.validator = validator; this.persistence = persistence; this.jdbc = jdbc; this.runRepository = runRepository;
+        this.validator = validator; this.persistence = persistence; this.availability = availability;
+        this.leases = leases; this.runRepository = runRepository;
     }
 
     public DetailRunResult process(int requestedLimit) {
@@ -49,7 +50,7 @@ public class DetailProcessingService {
     }
 
     public DetailRunResult process(int requestedLimit, UUID jobId, Consumer<DetailProgress> progress, BooleanSupplier cancelled) {
-        int completed = 0, notFound = 0, skipped = 0, retried = 0;
+        int attempted = 0, completed = 0, notFound = 0, skipped = 0, retried = 0, failed = 0;
         Map<String, BnmExchangeRateClient.ExchangeRate> rates = new HashMap<>();
         List<com.project.scrapping999.domain.ListingDiscoveryQueue> candidates = queue.findDetailCandidates(PageRequest.of(0, 400));
         // Keep the fallback for lightweight test doubles and older repository implementations.
@@ -61,84 +62,111 @@ public class DetailProcessingService {
         ScrapingRun run = new ScrapingRun(ScrapingRunType.DETAIL, com.project.scrapping999.domain.ListingSource.SOURCE_999_MD, "DETAIL_QUEUE", 1, Instant.now());
         run.setJobId(jobId);
         runRepository.save(run);
-        for (var record : records) {
-            if (cancelled.getAsBoolean()) {
-                run.cancel();
+        try {
+            for (var record : records) {
+                String lease = UUID.randomUUID().toString();
+                if (cancelled.getAsBoolean()) throw new RunCancelledException();
+                if (!leases.claim(record.getId(), jobId, lease)) continue;
+                attempted++;
+                try {
+                    var page = parser.parse(http.get(URI.create(record.getCanonicalUrl())).body());
+                    if (page.offerType() == com.project.scrapping999.domain.OfferType.UNKNOWN) {
+                        throw new CatalogContractException("Listing offer type could not be classified authoritatively");
+                    }
+                    if (!isSupplyOffer(page.offerType())) {
+                        leases.complete(record.getId(), jobId, lease, DiscoveryQueueStatus.SKIPPED_UNSUPPORTED_OFFER_TYPE,
+                                "unsupported_offer_type=" + page.offerType().name(), () -> {}); skipped++;
+                        progress.accept(new DetailProgress(completed + notFound + skipped + retried + failed, completed, skipped, notFound, retried, failed));
+                        runRepository.save(run);
+                        continue;
+                    }
+                    var normalized = normalizer.normalize(page, record.getPropertyCategory());
+                    var warnings = validator.validate(record.getCanonicalUrl(), page, normalized);
+                    var exchangeRate = rates.computeIfAbsent(page.price().currency(), bnmRates::rateForToday);
+                    var eurRate = "EUR".equals(page.price().currency()) ? exchangeRate : rates.computeIfAbsent("EUR", bnmRates::rateForToday);
+                    if (cancelled.getAsBoolean()) throw new RunCancelledException();
+                    leases.complete(record.getId(), jobId, lease, DiscoveryQueueStatus.COMPLETED, null,
+                            () -> persistence.persist(record, page, normalized, warnings, exchangeRate, eurRate)); completed++; run.recordUpsert(true);
+                } catch (CatalogHttpException exception) {
+                    if (exception.statusCode() == 404) {
+                        leases.complete(record.getId(), jobId, lease, DiscoveryQueueStatus.NOT_FOUND, null,
+                                () -> availability.recordHttp404(record.getSource().name(),
+                                        record.getSourceListingId(), Instant.now()));
+                        notFound++;
+                    }
+                    else { leases.complete(record.getId(), jobId, lease, DiscoveryQueueStatus.RETRY, exception.getMessage(), () -> {}); retried++; }
+                    run.recordHttpFailure();
+                } catch (RunCancelledException exception) {
+                    throw exception;
+                } catch (CatalogContractException exception) {
+                    // A valid HTTP response with an unsupported/missing source field
+                    // cannot be fixed by retrying the same page on every pass.
+                    log.warn("Detail contract failure for queue record {}: {}", record.getId(), exception.getMessage());
+                    leases.complete(record.getId(), jobId, lease, DiscoveryQueueStatus.FAILED, exception.getMessage(), () -> {});
+                    failed++;
+                    run.recordHttpFailure();
+                } catch (RuntimeException exception) {
+                    String errorType = exception.getClass().getSimpleName();
+                    // Driver and parser exception messages may echo input values.
+                    log.warn("Detail processing failed for queue record {} ({})", record.getId(), errorType);
+                    leases.complete(record.getId(), jobId, lease, DiscoveryQueueStatus.RETRY,
+                            "Detail processing failed (" + errorType + ")", () -> {}); retried++; run.recordHttpFailure();
+                } finally {
+                    leases.release(record.getId(), jobId, lease);
+                }
+                progress.accept(new DetailProgress(completed + notFound + skipped + retried + failed, completed, skipped, notFound, retried, failed));
                 runRepository.save(run);
-                throw new RunCancelledException();
             }
-            setStatus(record.getId(), DiscoveryQueueStatus.PROCESSING, null);
-            try {
-                var page = parser.parse(http.get(URI.create(record.getCanonicalUrl())).body());
-                if (page.offerType() == com.project.scrapping999.domain.OfferType.UNKNOWN) {
-                    throw new CatalogContractException("Listing offer type could not be classified authoritatively");
-                }
-                if (!isSupplyOffer(page.offerType())) {
-                    setStatus(record.getId(), DiscoveryQueueStatus.SKIPPED_UNSUPPORTED_OFFER_TYPE,
-                            "unsupported_offer_type=" + page.offerType().name()); skipped++;
-                    progress.accept(new DetailProgress(completed + notFound + skipped + retried, completed, skipped, notFound, retried));
-                    runRepository.save(run);
-                    continue;
-                }
-                var normalized = normalizer.normalize(page, record.getPropertyCategory());
-                var warnings = validator.validate(record.getCanonicalUrl(), page, normalized);
-                var exchangeRate = rates.computeIfAbsent(page.price().currency(), bnmRates::rateForToday);
-                var eurRate = "EUR".equals(page.price().currency()) ? exchangeRate : rates.computeIfAbsent("EUR", bnmRates::rateForToday);
-                persistence.persist(record, page, normalized, warnings, exchangeRate, eurRate);
-                setStatus(record.getId(), DiscoveryQueueStatus.COMPLETED, null); completed++; run.recordUpsert(true);
-            } catch (CatalogHttpException exception) {
-                if (exception.statusCode() == 404) {
-                    setStatus(record.getId(), DiscoveryQueueStatus.NOT_FOUND, null);
-                    markListingInactive(record);
-                    notFound++;
-                }
-                else { setStatus(record.getId(), DiscoveryQueueStatus.RETRY, exception.getMessage()); retried++; }
-                run.recordHttpFailure();
-            } catch (RunCancelledException exception) {
-                run.cancel();
-                runRepository.save(run);
-                throw exception;
-            } catch (RuntimeException exception) {
-                log.warn("Detail processing failed for queue record {} ({}): {}", record.getId(),
-                        exception.getClass().getSimpleName(), exception.getMessage(), exception);
-                setStatus(record.getId(), DiscoveryQueueStatus.RETRY, exception.getMessage()); retried++; run.recordHttpFailure();
-            }
-            progress.accept(new DetailProgress(completed + notFound + skipped + retried, completed, skipped, notFound, retried));
+        } catch (RunCancelledException exception) {
+            run.cancel();
             runRepository.save(run);
+            throw exception;
         }
         run.complete(true);
         runRepository.save(run);
-        return new DetailRunResult(records.size(), completed, notFound, skipped, retried);
+        return new DetailRunResult(attempted, completed, notFound, skipped, retried, failed);
     }
-    private void setStatus(long id, DiscoveryQueueStatus status, String error) {
-        jdbc.update("UPDATE listing_discovery_queue SET status=?, last_error=? WHERE id=?", status.name(), error, id);
-        if (status == DiscoveryQueueStatus.RETRY) {
-            jdbc.update("UPDATE listing_discovery_queue SET attempt_count=attempt_count+1, next_retry_at=NULL WHERE id=?", id);
-        }
-    }
-
-    private void markListingInactive(com.project.scrapping999.domain.ListingDiscoveryQueue record) {
-        List<Long> activeListingIds = jdbc.queryForList("""
-                SELECT id FROM property_listing
-                 WHERE source=? AND source_listing_id=? AND is_active=TRUE
-                """, Long.class, record.getSource().name(), record.getSourceListingId());
-        jdbc.update("""
-                UPDATE property_listing
-                   SET is_active=FALSE,
-                       inactive_at=COALESCE(inactive_at, CURRENT_TIMESTAMP),
-                       last_scraped_at=CURRENT_TIMESTAMP,
-                       missed_successful_runs=missed_successful_runs + 1,
-                       updated_at=CURRENT_TIMESTAMP
-                 WHERE source=? AND source_listing_id=?
-                """, record.getSource().name(), record.getSourceListingId());
-        for (Long listingId : activeListingIds) {
-            jdbc.update("""
-                    INSERT INTO property_listing_lifecycle_event (
-                        listing_id, event_type, occurred_at, previous_state, new_state, details
-                    ) VALUES (?, 'DEACTIVATED', CURRENT_TIMESTAMP,
-                              '{"active":true}'::jsonb, '{"active":false}'::jsonb,
-                              '{"origin":"DETAIL_HTTP_404"}'::jsonb)
-                    """, listingId);
+    /**
+     * Fetches and stores one queued listing right away, outside any scraping job: used when someone checks the price
+     * of a listing that collection has not reached yet. Same parser, validation, exchange rates and persistence as
+     * {@link #process}; the shared request limiter still applies.
+     */
+    public DiscoveryQueueStatus processOne(com.project.scrapping999.domain.ListingDiscoveryQueue record) {
+        String lease = UUID.randomUUID().toString();
+        if (!leases.claim(record.getId(), null, lease)) return DiscoveryQueueStatus.PROCESSING;
+        try {
+            var page = parser.parse(http.get(URI.create(record.getCanonicalUrl())).body());
+            if (page.offerType() == com.project.scrapping999.domain.OfferType.UNKNOWN || !isSupplyOffer(page.offerType())) {
+                leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.SKIPPED_UNSUPPORTED_OFFER_TYPE,
+                        "unsupported_offer_type=" + page.offerType().name(), () -> {});
+                return DiscoveryQueueStatus.SKIPPED_UNSUPPORTED_OFFER_TYPE;
+            }
+            var normalized = normalizer.normalize(page, record.getPropertyCategory());
+            var warnings = validator.validate(record.getCanonicalUrl(), page, normalized);
+            var exchangeRate = bnmRates.rateForToday(page.price().currency());
+            var eurRate = "EUR".equals(page.price().currency()) ? exchangeRate : bnmRates.rateForToday("EUR");
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.COMPLETED, null,
+                    () -> persistence.persist(record, page, normalized, warnings, exchangeRate, eurRate));
+            return DiscoveryQueueStatus.COMPLETED;
+        } catch (CatalogHttpException exception) {
+            if (exception.statusCode() == 404) {
+                leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.NOT_FOUND, null,
+                        () -> availability.recordHttp404(record.getSource().name(), record.getSourceListingId(), Instant.now()));
+                return DiscoveryQueueStatus.NOT_FOUND;
+            }
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.RETRY, exception.getMessage(), () -> {});
+            return DiscoveryQueueStatus.RETRY;
+        } catch (CatalogContractException exception) {
+            log.warn("On-demand detail contract failure for queue record {}: {}", record.getId(), exception.getMessage());
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.FAILED, exception.getMessage(), () -> {});
+            return DiscoveryQueueStatus.FAILED;
+        } catch (RuntimeException exception) {
+            log.warn("On-demand detail processing failed for queue record {} ({})", record.getId(), exception.getClass().getSimpleName());
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.RETRY,
+                    "Detail processing failed (" + exception.getClass().getSimpleName() + ")", () -> {});
+            return DiscoveryQueueStatus.RETRY;
+        } finally {
+            leases.release(record.getId(), null, lease);
         }
     }
 
@@ -147,5 +175,5 @@ public class DetailProcessingService {
                 || type == com.project.scrapping999.domain.OfferType.RENT_DAILY
                 || type == com.project.scrapping999.domain.OfferType.RENT_MONTHLY;
     }
-    public record DetailRunResult(int attempted, int completed, int notFound, int skipped, int retried) { }
+    public record DetailRunResult(int attempted, int completed, int notFound, int skipped, int retried, int failed) { }
 }

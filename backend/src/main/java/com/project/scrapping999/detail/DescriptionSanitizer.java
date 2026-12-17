@@ -12,10 +12,15 @@ public class DescriptionSanitizer {
     private static final Pattern HANDLE = Pattern.compile("(?i)(?:telegram|viber|whatsapp|tg)\\s*[:@]\\s*[@\\w.-]+");
 
     public String sanitize(String description) {
+        return removeContacts(description);
+    }
+
+    public static String removeContacts(String description) {
         if (description == null) return null;
-        String sanitized = EMAIL.matcher(description).replaceAll("[removed-contact]");
+        String sanitized = CONTACT_URL.matcher(description).replaceAll("[removed-contact-url]");
+        sanitized = EMAIL.matcher(sanitized).replaceAll("[removed-contact]");
         sanitized = PHONE.matcher(sanitized).replaceAll("[removed-contact]");
         sanitized = HANDLE.matcher(sanitized).replaceAll("[removed-contact]");
-        return CONTACT_URL.matcher(sanitized).replaceAll("[removed-contact-url]").trim();
+        return sanitized.trim();
     }
 }

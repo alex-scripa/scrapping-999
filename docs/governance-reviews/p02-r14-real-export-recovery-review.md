@@ -1,0 +1,7 @@
+**EV-001 — R14 export FAIL.** The receipt records PostgreSQL readiness and both tmpfs checks through `postgres_before_restore`. Projection and schema guard are `NOT_RUN`. The generic `BOUNDED_DOCKER_OPERATION_FAILED` leaves the failed operation and restore outcome `UNVERIFIED`. [Run receipt](/D:/project/scrapping-999/docs/evidence/p02/r8-export/runtime-package/r14-real-export-controller-correction/run-state-r14/317896c06a8d7c2970d6cb4d-receipt.json) · [Controller](/D:/project/scrapping-999/scripts/p02_r8_research_export_controller_r14.py:332)
+
+The Coordinator’s recovery receipt records `RECOVERED_AND_CLEANED`, with both exact containers absent and both receipt-owned directories removed. [Recovery receipt](/D:/project/scrapping-999/docs/evidence/p02/r8-export/runtime-package/r14-real-export-controller-correction/run-state-r14/317896c06a8d7c2970d6cb4d-recovery.json)
+
+For the next reviewed controller, record the operation phase, elapsed time, exit code when available, and an allowlisted error category such as `TIMEOUT`, `OUTPUT_LIMIT`, `DAEMON_UNAVAILABLE`, or `NONZERO_UNCLASSIFIED`. Classify bounded stderr in memory and persist only the category. Track cleanup failures separately by phase. [Docker wrapper](/D:/project/scrapping-999/scripts/p02_r8_research_export_controller_r14.py:702)
+
+Local Git, file reads, and SHA-256 checks exited 0. HEAD was `623f3d494d864e529a3f032c93646ecfe3ef37e5` on `master` with a dirty working tree. The controller hash matched admission. Independent Docker and test execution were `NOT_RUN`.

@@ -1,5 +1,6 @@
 package com.project.scrapping999.discovery;
 
+import com.project.scrapping999.detail.DescriptionSanitizer;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Instant;
@@ -30,7 +31,7 @@ public class DiscoveryUpsertService {
                 command.source().name(),
                 command.sourceListingId(),
                 command.canonicalUrl(),
-                command.previewTitle(),
+                DescriptionSanitizer.removeContacts(command.previewTitle()),
                 command.previewPrice(),
                 command.previewCurrency(),
                 command.propertyCategory() == null ? null : command.propertyCategory().name(),

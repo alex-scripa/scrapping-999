@@ -1,0 +1,19 @@
+# Fixture cache supplement handoff
+
+2026-10-30. **READY_FOR_SAFETY_REVIEW**. Writer applied only the Coordinator-authorized cache-only correction after actual bounded execution stopped UNAVAILABLE. No new runtime, grant, dependencies downloaded/installed, image built/pulled or hostcache changes.
+
+The previous [safety APPROVE](fixture-harness-safety-review-2.md) permitted staged execution of contract0752…. Coordinator's [actual run result](../evidence/smoke-20261030T095441Z-39d9d979/result.json)/events proves compilation completed but Surefire could not resolve `org.apache.maven.surefire:surefire-junit-platform:3.5.6` offline. Exit2, no PG container created, owned runner removed, teardown_errors empty. No pure-suite/runtime-smoke PASS is claimed from this attempt. All prior review/run/evidence bytes are preserved.
+
+Prepared supplement: **17 files,689609bytes**, existing host `C:/Users/alexc/.m2/repository` copied read-only to ignored owned runtime directory. [Manifest](../evidence/fixture-cache-2026-10-30/supplement-manifest.json) records exact path/SHA/size/source and dependency basis. No binaries are in Git. Missing closure is provider/common-java5 JAR/POM/metadata, providers-parent POM/metadata, JUnitPlatform1.12.2 engine/launcher/commons JAR/POM/metadata. Surefire's parent imports JUnitBOM5.12.2; this BOM, surefire-api/shared-utils and opentest4j1.3.0/apiguardian1.1.2 are already in pinned imagecache. Test-scope provider dependencies are excluded. No fullcache copy or alternate versions.
+
+Preflight reads only the fixed pinned evidence manifest; root must match `runtime/smoke-cache-supplement/<24hex>/repository`. An explicit six-coordinate and artifact-file allowlist rejects arbitrary host paths, noncanonical/traversal paths, symlink/junction/reparse components, tampered/missing/unlisted files and pinned basecache overwrites. Hashes are checked offline and again immediately before copying. Tar entries contain verified regular-file payload bytes, not links. The launcher verifies the original source/cache first, then tar-stream copies only these allowlisted files into the owned runner cache and verifies copied SHA before invoking the unchanged offline pure stage. No mount/namespace/endpoint/privilege/DB/TLS/scheduling/Java source change.
+
+Affected checks: Python9tests passed/0failures/errors/skips; offline preflight0, adapter2 NOT_RUN, governance0/47. Exact commands/logs and source scope in [checks](../evidence/fixture-cache-2026-10-30/checks.json); [before](../evidence/fixture-cache-2026-10-30/before-snapshot.json)/[after](../evidence/fixture-cache-2026-10-30/after-snapshot.json) preserve boundaries. Meaningful new negatives cover tamper, arbitrary root/traversal, unlisted dependency/file and simulated Windows junction. Java unchanged: prior13safety tests are historical evidence, not rerun here. Linux offline provider resolution remains NOT RUN with supplement; further cache miss must fail closed.
+
+Only launcher/preflight/Python guard tests, contract pins, state/testing append and new cache handoff/evidence changed. All product/requirements/acceptance and old evidence/reports unchanged. Baseline/EV-001/MGOV-6, other EV/OP/product gates stay BLOCKED; no product completion.
+
+Contract now has a new hash in checks. Existing execution grant for0752… is preserved and intentionally mismatches. Fresh reviewer must approve these exact cache guards before Coordinator updates that grant to the new SHA, real reviewer identity/report, `verdict=APPROVE`, `runtime_authorized=true`. Writer created no grant and did not rerun Docker. Then the same bounded command applies:
+
+```powershell
+& D:/Miniconda3/python.exe -B scripts/run_fixture_smoke.py --spec scripts/smoke/fixture-contract.json --execute --approval docs/governance-reviews/fixture-smoke-execution-grant.json
+```

@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.springframework.stereotype.Component;
@@ -34,13 +36,17 @@ public class BnmExchangeRateClient {
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             var document = factory.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            LocalDate effectiveDate = LocalDate.parse(document.getDocumentElement().getAttribute("Date"),
+                    DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT));
+            if (effectiveDate.isAfter(date)) throw new IllegalStateException("BNM rate date is in the future");
             NodeList values = document.getElementsByTagName("Valute");
             for (int i = 0; i < values.getLength(); i++) {
                 Element value = (Element) values.item(i);
                 if (currency.equals(value.getElementsByTagName("CharCode").item(0).getTextContent())) {
                     BigDecimal nominal = new BigDecimal(value.getElementsByTagName("Nominal").item(0).getTextContent());
                     BigDecimal mdl = new BigDecimal(value.getElementsByTagName("Value").item(0).getTextContent());
-                    return new ExchangeRate(mdl.divide(nominal), date);
+                    if (nominal.signum() <= 0 || mdl.signum() <= 0) throw new IllegalStateException("BNM rate must be positive");
+                    return new ExchangeRate(mdl.divide(nominal), effectiveDate);
                 }
             }
             throw new IllegalStateException("BNM rate is missing for " + currency);

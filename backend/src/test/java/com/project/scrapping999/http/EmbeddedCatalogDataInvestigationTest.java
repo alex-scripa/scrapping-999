@@ -138,7 +138,7 @@ class EmbeddedCatalogDataInvestigationTest {
                         Duration.ofSeconds(10), Duration.ofSeconds(20), 20, Duration.ofSeconds(3), 1, 3,
                         List.of(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(90))),
                 new ScrapingProperties.GraphQl("https://999.md/graphql", true),
-                new ScrapingProperties.Discovery(1, Duration.ZERO, 2, 200, 100, List.of()),
+                new ScrapingProperties.Discovery(1, Duration.ZERO, 2, 200, 100, Duration.ofHours(24), 2, List.of()),
                 null);
     }
 }

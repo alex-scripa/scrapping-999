@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка объявлений о квартирах</title>
+<style>
+:root{font:16px/1.5 system-ui;color:#192632;background:#f1f4f6}*{box-sizing:border-box}
+body{margin:0 auto;max-width:1120px;padding:22px}h1{font-size:clamp(1.5rem,4vw,2.25rem);margin:0}h2,h3,p{margin:0 0 .55rem}
+.panel,article{background:white;border:1px solid #c7d1db;border-radius:12px;padding:16px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+button,select,textarea{font:inherit;border:1px solid #71869a;background:white;color:#142b40;border-radius:6px;padding:7px 10px;max-width:100%}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}a{color:#115882}textarea{width:100%}progress{width:140px;accent-color:#17695d}
+:focus-visible{outline:3px solid #12689e;outline-offset:3px}dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:5px;margin:12px 0}dd{margin:0;font-weight:550;overflow-wrap:anywhere}
+dt{color:#42576a}summary{cursor:pointer}fieldset{border:1px solid #b7c6d3;border-radius:8px;margin:8px 0}fieldset label{display:inline-block;margin:4px 12px 4px 0}
+#message{min-height:1.5rem;color:#244e62;margin:8px 0 0}.muted{color:#465a6c}.primary{background:#17695d;color:white;border-color:#17695d}
+@media(max-width:640px){body{padding:12px}.columns{grid-template-columns:1fr;gap:0}}
+</style>
+</head>
+<body>
+<h1>Проверка объявлений о квартирах</h1>
+<p class="muted">Сравните карточки 999 и записи из архива от 4 ноября 2026 года. Если сведений не хватает, отметьте это в решении.</p>
+<section class="panel" aria-label="Выбор пары">
+  <div class="row"><progress id="progress" aria-label="Проверено пар"></progress><strong id="count"></strong>
+    <button id="export" class="primary">Скачать разметку JSON</button><button id="import">Загрузить разметку</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p id="message" role="status"></p>
+  <div class="row"><button id="previous">Назад</button><label for="pair">Пара</label><select id="pair"></select><button id="next">Далее</button><button id="pending">Следующая без решения</button></div>
+</section>
+<main>
+  <h2 id="reason"></h2><p id="signals" class="muted"></p>
+  <div class="columns" id="cards"></div>
+  <form id="decisions" class="panel">
+    <fieldset><legend>Это одна квартира?</legend>
+      <label><input type="radio" name="apartment" value="same"> Тот же объект</label>
+      <label><input type="radio" name="apartment" value="different"> Разные объекты</label>
+      <label><input type="radio" name="apartment" value="unknown"> Недостаточно данных</label>
+      <label><input type="radio" name="apartment" value="pending"> Не проверено</label>
+    </fieldset>
+    <fieldset><legend>Это один дом?</legend>
+      <label><input type="radio" name="building" value="same"> Тот же дом</label>
+      <label><input type="radio" name="building" value="different"> Разные дома</label>
+      <label><input type="radio" name="building" value="unknown"> Недостаточно данных</label>
+      <label><input type="radio" name="building" value="pending"> Не проверено</label>
+    </fieldset>
+    <label for="note">Заметка о том, что подтвердило решение</label>
+    <textarea id="note" name="note" rows="3" maxlength="2000"></textarea>
+  </form>
+</main>
+<script type="application/json" id="dataset">@@DATA@@</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('dataset').textContent);
+const el = id => document.getElementById(id);
+const choices = new Set(['same','different','unknown','pending']);
+const storageKey = 'p02-duplicate-review:' + data.batch;
+const names = {one_location_multiple_addresses:'Одна округлённая точка, разные адреса',one_address_distant_coordinates:'Один адрес, далёкие точки',compatible_unit_features:'Близкие точки и похожие характеристики'};
+const allowedIds = new Set(data.pairs.map(pair => pair.id));
+let index = 0, decisions = {};
+function validate(doc) {
+  if (doc.version !== 1 || doc.batch !== data.batch || !doc.decisions || Array.isArray(doc.decisions)) throw Error('Файл относится к другой подборке или имеет неверный формат.');
+  for (const [id, value] of Object.entries(doc.decisions)) {
+    if (!allowedIds.has(id) || !value || !choices.has(value.apartment) || !choices.has(value.building) || typeof value.note !== 'string' || value.note.length > 2000) throw Error('В файле есть некорректное решение.');
+  }
+  return doc.decisions;
+}
+function documentData(){return {version:1,batch:data.batch,decisions};}
+try {const saved = localStorage.getItem(storageKey); if (saved) decisions = validate(JSON.parse(saved));}
+catch {el('message').textContent = 'Не удалось прочитать автосохранение. При необходимости загрузите ранее скачанный JSON.';}
+function save(){
+  try {localStorage.setItem(storageKey,JSON.stringify(documentData()));el('message').textContent='Изменения сохранены в этом браузере. JSON можно скачать для переноса.';}
+  catch {el('message').textContent='Автосохранение недоступно. Скачайте JSON перед закрытием страницы.';}
+}
+function add(parent, tag, text){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;parent.append(node);return node;}
+function value(x){return x === null || x === undefined || x === '' ? '—' : String(x);}
+function address(c){return [c.locality || c.city,c.street,c.street_number].filter(Boolean).join(', ') || '—';}
+function card(parent,c,label){
+  const article=add(parent,'article');add(article,'h3',label);
+  if(c.url && /^https:\/\/999\.md\/ru\/[0-9]+$/.test(c.url)){const a=add(article,'a','Открыть карточку на 999');a.href=c.url;a.target='_blank';a.rel='noopener noreferrer';}
+  const dl=add(article,'dl');
+  for(const [k,v] of [['Адрес',address(c)],['Координаты',[c.latitude,c.longitude].map(value).join(', ')],['Площадь, м²',c.total_area_m2],['Комнат',c.rooms],['Этаж / этажность',value(c.floor)+' / '+value(c.floors_total)],['Состояние',c.condition_normalized],['Цена в архиве',[c.source_price_amount,c.source_currency].filter(Boolean).join(' ')],['Впервые замечено',c.first_seen_at]]){add(dl,'dt',k);add(dl,'dd',value(v));}
+  const hist=add(article,'details');add(hist,'summary',`История · ${c.history_count} записей${c.history_count>8?' (последние 8)':''}`);
+  if(!c.history.length)add(hist,'p','В архиве нет наблюдений для этой карточки.');
+  const list=add(hist,'ul');
+  for(const row of c.history){const li=add(list,'li');add(li,'strong',row.captured_at);add(li,'div',`${value(row.source_price_amount)} ${value(row.source_currency)} · ${row.is_active==='t'?'активно в этом наблюдении':'неактивно в этом наблюдении'}`);add(li,'div',`Площадь ${value(row.total_area_m2)} м² · комнат ${value(row.rooms)} · этаж ${value(row.floor)}`);add(li,'div',[row.street,row.street_number,row.latitude,row.longitude].filter(Boolean).join(', '));}
+}
+const finished = pair => choices.has(decisions[pair.id]?.apartment) && decisions[pair.id].apartment !== 'pending';
+function updateProgress(){
+  const done=data.pairs.filter(finished).length;el('progress').max=data.pairs.length;el('progress').value=done;el('count').textContent=`Решение по квартире: ${done} из ${data.pairs.length}`;
+  el('pending').disabled=done===data.pairs.length;
+  data.pairs.forEach((p,i)=>el('pair').options[i].textContent=`${i+1}. ${names[p.kind]}${finished(p)?' ✓':''}`);
+}
+function render(){
+  const pair=data.pairs[index], mark=decisions[pair.id] || {apartment:'pending',building:'pending',note:''};
+  el('pair').selectedIndex=index;el('previous').disabled=index===0;el('next').disabled=index===data.pairs.length-1;
+  el('reason').textContent=names[pair.kind];el('signals').textContent=`Между точками около ${pair.distance} м. Компактный адрес в эксперименте: ${pair.archive_signals.compact_address?'совпал':'нет совпадения'}.`;
+  el('cards').replaceChildren();pair.keys.forEach((key,i)=>card(el('cards'),data.cards[key],i===0?'Объявление A':'Объявление B'));
+  const form=el('decisions');for(const key of ['apartment','building'])form.elements.namedItem(key).value=mark[key];el('note').value=mark.note;
+  updateProgress();
+}
+for(const pair of data.pairs)add(el('pair'),'option',names[pair.kind]);
+el('pair').onchange=()=>{index=el('pair').selectedIndex;render();};
+el('previous').onclick=()=>{if(index>0){index--;render();}};
+el('next').onclick=()=>{if(index<data.pairs.length-1){index++;render();}};
+el('pending').onclick=()=>{for(let offset=1;offset<=data.pairs.length;offset++){const i=(index+offset)%data.pairs.length;if(!finished(data.pairs[i])){index=i;render();return;}}};
+el('decisions').onsubmit=event=>event.preventDefault();
+el('decisions').oninput=()=>{const form=new FormData(el('decisions'));decisions[data.pairs[index].id]={apartment:form.get('apartment'),building:form.get('building'),note:form.get('note')};save();updateProgress();};
+el('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(documentData(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='p02-duplicate-decisions.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+el('import').onclick=()=>el('file').click();
+el('file').onchange=async()=>{
+  const file=el('file').files[0];if(!file)return;
+  try{if(file.size>300000)throw Error('Файл слишком большой.');const imported=validate(JSON.parse(await file.text()));
+    const conflict=Object.keys(imported).some(id=>decisions[id] && JSON.stringify(decisions[id])!==JSON.stringify(imported[id]));
+    if(conflict && !window.confirm('Заменить совпадающие решения записями из файла?'))return;
+    decisions={...decisions,...imported};save();render();
+  }catch(error){el('message').textContent='Разметка не загружена. '+error.message;}finally{el('file').value='';}
+};
+render();
+</script>
+</body>
+</html>

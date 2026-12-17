@@ -1,0 +1,11 @@
+## P-02 CatBoost R9.1 independent evidence review
+
+**EV-001.R9.1 — VERIFIED. The isolated offline regression finding can close.**
+
+Reviewed the dirty `master` worktree at HEAD `623f3d494d864e529a3f032c93646ecfe3ef37e5`. The R9 evidence and `ml/p02` paths are untracked. The byte audit identifies the reviewed snapshot.
+
+- **Byte audit — exit 0.** An inline `.tmp-p02-catboost-venv/Scripts/python.exe -B -` check matched addendum manifest SHA-256 `3745f2473f6ffd02149784df0603eac49631fc3db75c1f0c948fc8cae124ab04` and all three pinned entries. The original R9 manifest and handoff matched their recorded hashes, and all **281/281** archived files matched their size and SHA-256 pins. The sole byte difference across corresponding live files was `ml/p02/tests/test_catboost_win32_supervisor.py`. [Addendum manifest](/D:/project/scrapping-999/docs/evidence/p02/catboost-experiment/reviews/r9/addenda/ev001-r9-1/manifest.json)
+- **Targeted regression — exit 0.** `.tmp-p02-catboost-venv/Scripts/python.exe -B -m unittest ml.p02.tests.test_catboost_win32_supervisor.CatBoostWin32SupervisorOfflineTests.test_missingness_subgroup_groups_cannot_exceed_full_cohort -v` ran one test in 0.011s and returned `OK`. [Test](/D:/project/scrapping-999/ml/p02/tests/test_catboost_win32_supervisor.py:544)
+- **Independent mutation control — exit 0.** A guarded inline run through the same interpreter exercised the parent adapter with a mocked child. The fixture had **4 + 2 = 6** rows and matching bootstrap counts. The original parent rejected the subgroup’s **4 groups against the full cohort’s 3** with `SYNTHETIC_SMOKE_MISSINGNESS_EVIDENCE_INCOMPLETE_apartment_sale`. Removing only the group cap in memory made the parent return `SYNTHETIC_SMOKE_PASS` for all six segments and made the corrected regression fail with `SupervisorError not raised`. Breaking the row partition under the same mutation still produced the expected rejection. [Validator](/D:/project/scrapping-999/ml/p02/catboost_win32_supervisor.py:1165)
+
+The full offline suite, actual CatBoost fit, native Win32 canary, network, Docker, database, backup, and key access were **NOT RUN** in this re-review. No repository files were edited. Delivered to the Coordinator. No migration reviewer was active for direct delivery.

@@ -1,0 +1,14 @@
+# Improvement study handoff — 18 November 2026
+
+Status: **RESEARCH_STAGE_FINISHED_WITH_LIMITATIONS**. The authorized five-part research package has been executed and its saved numerical evidence independently verified. P-02 itself remains IN_PROGRESS; product acceptance and publication are not assigned.
+
+- [Full frozen research report](improvement-20261117-report.md), [57-file snapshot](improvement-20261117-snapshot.json), [verbatim independent numerical review](../../governance-reviews/p02-improvement-20261117-evidence-review.md).
+- [Canonical-state correction handoff](improvement-20261117-state-correction.md) and [fresh independent correction review](../../governance-reviews/p02-improvement-20261117-state-rereview.md): EV-001-P02-IMP-01 resolved. The original READY_FOR_RE_REVIEW handoff and READY_FOR_INDEPENDENT_EVIDENCE_REVIEW report remain frozen as reviewed inputs; this handoff records the subsequent outcome.
+- All 44 historical export artifacts remain unchanged. New models, features, calibration and reference data are in `runtime/exports/p02-improvement-20261117/candidate/`; historical files remain in their original directories.
+- All five proposed work items have concrete outputs: enriched data/error analysis; duplicate-triage classifier and 14,764 PENDING review pairs; ten-candidate comparison; calibrated intervals/support labels with measured limitations; and the separate November-16-onward nine-listing comparison. Manual identity decisions and a production confidence policy remain unresolved outcomes, not fabricated completion claims.
+
+Within-run assessment improved from geography-refit MAE 25,988 to 21,429 EUR (median APE 16.53% to 10.72%). This assessment reuses historical development membership. Separate-window candidate MAE 21,001 EUR is close to historical geography 21,324 EUR and worse than matched geography-refit 19,154 EUR. External gain is inconclusive. Nominal-90% intervals covered 7/9, with broad widths; do not present them as validated 90% future coverage or ±5% precision.
+
+Coordinator disposition: retain old models and new research candidate; do not publish/replace a model. Treat source replay/freeze chronology and physical independence as UNVERIFIED. Prioritize review of the large legacy connected group and its candidate pairs before relaxing groups or claiming a larger independent evaluation set. Any future candidate work must use development folds and a newly reserved external sample; both the previous 15-row pilot and these nine rows are consumed.
+
+Validation: 18 new tests pass; independent serialized-model replay and calibration reproduction pass; 57/57 numerical snapshot pins and 44/44 old pins pass; governance validator reports 47 consistent requirements. No database writes, service starts, training reruns after external results, deployment, commit or push were performed.

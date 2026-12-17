@@ -40,6 +40,8 @@ public class DetailPageParser {
      * This is deliberately an allow-list: numeric characteristics such as
      * "Площадь мансарды" must remain property fields, not amenities.
      */
+    private static final Set<String> MAP_HEADINGS = Set.of("расположение", "местоположение", "адрес", "карта",
+            "locație", "locatie", "amplasare", "adresa", "hartă", "harta", "location", "address", "map");
     private static final Set<String> AMENITY_LABELS = Set.of(
             "меблированная", "меблирован", "с бытовой техникой", "парковочное место",
             "стеклопакет", "бронированная дверь", "домофон", "детская площадка", "дети", "животные",
@@ -242,8 +244,16 @@ public class DetailPageParser {
     private MapLocation parseMapLocation(Document document) {
         Element map = document.selectFirst("[data-block='map']");
         if (map == null) return MapLocation.empty();
-        Element title = map.selectFirst("[class*=title], [class*=address], h1, h2, h3, h4");
-        String address = title == null ? null : cleanup(title.text());
+        // The current layout renders a static section heading ("Расположение") before
+        // the real address element; prefer the address and never treat a heading as one.
+        String address = null;
+        for (Element candidate : map.select("[class*=address], [class*=title], h1, h2, h3, h4")) {
+            String text = cleanup(candidate.text());
+            if (!text.isBlank() && !MAP_HEADINGS.contains(normalizeLabel(text))) {
+                address = text;
+                break;
+            }
+        }
         Element coordinates = map.selectFirst("a[href*='map_lat'][href*='map_lon'], [href*='map_lat'][href*='map_lon']");
         String href = coordinates == null ? map.html() : coordinates.attr("href");
         BigDecimal latitude = number(queryParameter(href, "map_lat"), 0);
@@ -251,6 +261,10 @@ public class DetailPageParser {
         if (address == null || address.isBlank()) return new MapLocation(null, null, null, null, null, null, latitude, longitude);
 
         String[] parts = address.split("\\s*,\\s*");
+        for (int i = 0; i < parts.length; i++) {
+            // 999.md renders a missing house number as "--".
+            if (parts[i].matches("[-–—]+")) parts[i] = null;
+        }
         if (parts.length >= 5) {
             return new MapLocation(address, parts[0], parts[1], parts[2], parts[3], parts[4], latitude, longitude);
         }

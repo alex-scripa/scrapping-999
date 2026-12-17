@@ -40,6 +40,21 @@ public class DetailRunController {
     @Operation(summary = "Запустить обработку всех ожидающих объявлений")
     public ScrapingJobService.JobRef startAll() { return jobs.startDetailAll(); }
 
+    @PostMapping("/refresh")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Повторно проверить старые обработанные объявления, не стирая историю цен")
+    public ScrapingJobService.JobRef refresh(@RequestParam(defaultValue = "400") int limit,
+                                             @RequestParam(defaultValue = "24") int minimumAgeHours) {
+        return jobs.startRefresh(limit, minimumAgeHours);
+    }
+
+    @PostMapping("/review-errors")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Однократно повторно проверить RETRY и FAILED после исправления парсера")
+    public ScrapingJobService.JobRef reviewErrors(@RequestParam(defaultValue = "400") int limit) {
+        return jobs.startErrorReview(limit);
+    }
+
     @GetMapping("/{runId}")
     @Operation(summary = "Получить текущий прогресс detail processing")
     public Map<String, Object> status(@PathVariable UUID runId) { return jobs.get(runId); }

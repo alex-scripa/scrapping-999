@@ -1,0 +1,29 @@
+{
+  "acceptance": "NOT_ESTABLISHED",
+  "checks": [
+    {
+      "command": ".tmp-p02-catboost-venv/Scripts/python.exe -B -m unittest ml.p02.tests.test_catboost_experiment -v",
+      "result": "PASS: 26 tests"
+    },
+    {
+      "command": "D:/Miniconda3/python.exe -B -m py_compile ml/p02/catboost_experiment.py ml/p02/catboost_supervisor.py ml/p02/tests/test_catboost_experiment.py",
+      "result": "PASS"
+    }
+  ],
+  "current_sha256": {
+    "docs/evidence/p02/catboost-experiment/handoff-r4-corrections.md": "c962aa05b38dbe748a1d840699fd83f1a7837fa7e6dde0550ce0b7213622f8ac",
+    "ml/p02/catboost_experiment.py": "90a42a98d9655854b1c5e4817a9cdf831f75146716fd5ef7a0836f3ef176a4e6",
+    "ml/p02/catboost_supervisor.py": "23d5d2b0354b9cf419326a0da5778c8038ebf6dd20aea8bf13c6b494ad6bc001",
+    "ml/p02/tests/test_catboost_experiment.py": "552e0e6d77f6523422ce453a8ab0231626ebd4da53a83039e49504b09af95497"
+  },
+  "historical_r3_verdict": "FAIL_PRESERVED",
+  "native_acl_handle_effective_access_broker_implemented": false,
+  "native_launcher_implemented": false,
+  "os_probes_executed": false,
+  "r3_snapshot_archive_entries": 15,
+  "r3_snapshot_archive_manifest_sha256": "af13eef68ca68ff0b49203f7780a6e64da6e036405d586d83eb1e9f98c7602d7",
+  "r4_review_sha256": "59a939b672e7e9e537122eaa6a82bb7f634001c2f44da5a98a3a818060edcb0a",
+  "real_training": "BLOCKED",
+  "revision": "R4-corrections-offline-subset",
+  "status": "OFFLINE_CORRECTIONS_READY_FOR_REVIEW_NATIVE_REQUIREMENTS_BLOCKING"
+}

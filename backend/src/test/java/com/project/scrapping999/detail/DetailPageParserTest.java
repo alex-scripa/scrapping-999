@@ -105,4 +105,35 @@ class DetailPageParserTest {
                 .contains("Парковочное место", "Меблированная", "Стеклопакет", "Дети", "Животные");
         assertThat(page.attributes()).noneMatch(attribute -> attribute.label().contains("Поддержка"));
     }
+
+    @Test
+    void mapSectionHeadingIsNotParsedAsAddress() {
+        String html = "<meta property='og:title' content='Квартира'>"
+                + "<meta property='product:price:amount' content='133000'>"
+                + "<meta property='product:price:currency' content='EUR'>"
+                + "<div>Тип предложения:<span>Продам</span></div>"
+                + "<div data-block='map'><div class='No-yhq_map__container'><div class='No-yhq_map__wrapper'>"
+                + "<div class='No-yhq_map__title'>Расположение</div>"
+                + "<div class='No-yhq_map__address'>Кишинёв мун., Кишинёв, Ботаника, str. Grădina Botanică, --</div>"
+                + "</div><div class='No-yhq_map__map'></div></div></div>";
+        var location = parser.parse("<html><body>" + html + "</body></html>").location();
+        assertThat(location.addressRaw()).isEqualTo("Кишинёв мун., Кишинёв, Ботаника, str. Grădina Botanică, --");
+        assertThat(location.region()).isEqualTo("Кишинёв мун.");
+        assertThat(location.city()).isEqualTo("Кишинёв");
+        assertThat(location.district()).isEqualTo("Ботаника");
+        assertThat(location.street()).isEqualTo("str. Grădina Botanică");
+        assertThat(location.latitude()).isNull();
+    }
+
+    @Test
+    void mapSectionWithOnlyHeadingLeavesLocationEmpty() {
+        String html = "<meta property='og:title' content='Квартира'>"
+                + "<meta property='product:price:amount' content='50000'>"
+                + "<meta property='product:price:currency' content='EUR'>"
+                + "<div>Тип предложения:<span>Продам</span></div>"
+                + "<div data-block='map'><div class='map__title'>Расположение</div></div>";
+        var location = parser.parse("<html><body>" + html + "</body></html>").location();
+        assertThat(location.city()).isNull();
+        assertThat(location.addressRaw()).isNull();
+    }
 }
