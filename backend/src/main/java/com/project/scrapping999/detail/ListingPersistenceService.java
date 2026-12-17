@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Transactional router for the common listing, exactly one current subtype, attributes and price periods. */
 @Service
 public class ListingPersistenceService {
-    private static final String PARSER_VERSION = "phase3-v4";
+    private static final String PARSER_VERSION = "phase3-v5";
     private static final String NORMALIZATION_VERSION = "phase3-v4";
     private final JdbcTemplate jdbc;
     private final ContentFingerprintService fingerprints;

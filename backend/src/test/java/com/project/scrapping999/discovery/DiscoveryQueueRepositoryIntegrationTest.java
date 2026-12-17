@@ -255,7 +255,7 @@ class DiscoveryQueueRepositoryIntegrationTest {
     }
 
     @Test
-    void discoveryObservationsDeduplicateWithinPassAndExpireAfterRetentionWindow() {
+    void discoveryObservationsDeduplicateWithinPassAndAreRetainedWithoutExpiry() {
         ScrapingRun run = runRepository.save(new ScrapingRun(ScrapingRunType.DISCOVERY,
                 ListingSource.SOURCE_999_MD, "apartments", 1, Instant.now()));
         observationService.record(run.getId(), "111", 1, 1, "First title");
@@ -276,9 +276,10 @@ class DiscoveryQueueRepositoryIntegrationTest {
                 """, run.getId());
         observationService.purgeExpiredObservations();
 
+        // Owner decision (P-01 retention): observations are kept without an age expiry,
+        // so the legacy purge entry point must not delete anything.
         var retained = observationService.page(run.getId(), 0, 50, "pageAsc");
-        assertThat(retained.totalElements()).isEqualTo(1);
-        assertThat(retained.items().getFirst().get("source_listing_id")).isEqualTo("222");
+        assertThat(retained.totalElements()).isEqualTo(2);
     }
 
     private void saveDiscoverySegment(UUID jobId, String segment, int cards, int uniqueIds,

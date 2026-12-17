@@ -35,7 +35,7 @@ class GeoModelFeatureServiceIntegrationTest {
         jdbc.update("DELETE FROM property_model_geo_feature");
         jdbc.update("DELETE FROM osm_poi");
         jdbc.update("DELETE FROM osm_poi_dataset");
-        jdbc.update("DELETE FROM property_listing");
+        jdbc.update("TRUNCATE property_listing CASCADE"); // V20 versions are immutable and RESTRICT row deletes
     }
 
     @Test
@@ -88,22 +88,35 @@ class GeoModelFeatureServiceIntegrationTest {
                 """, Long.class, sourceId, "https://999.md/ru/" + sourceId,
                 BigDecimal.valueOf(price), new BigDecimal(latitude));
         String capturedAt = sourceId.equals("target") ? "2026-09-10 00:00:00+00" : "2026-09-01 00:00:00+00";
+        // Since V20 the feature builder reads retained listing versions, not raw snapshots.
+        Long versionId = jdbc.queryForObject("""
+                INSERT INTO property_listing_version (
+                    listing_id, observed_at, fingerprint, payload, origin, lineage_key, review_status
+                ) VALUES (?, ?::timestamptz, ?, jsonb_build_object(
+                    'offer_type', 'SALE', 'current_price_mdl', ?::numeric, 'is_active', TRUE,
+                    'total_area_m2', 100, 'rooms', 2, 'building_type', 'PANEL', 'condition_normalized', 'GOOD',
+                    'raw_location', jsonb_build_object('latitude', ?::numeric, 'longitude', 28.0)),
+                    'DETAIL', ?, 'CLEAR')
+                RETURNING id
+                """, Long.class, id, capturedAt, "geo-" + sourceId, BigDecimal.valueOf(price),
+                new BigDecimal(latitude), "lineage-" + sourceId);
+        jdbc.update("UPDATE property_listing SET current_version_id=? WHERE id=?", versionId, id);
         jdbc.update("""
                 INSERT INTO property_listing_snapshot (
                     listing_id, content_fingerprint, captured_at, last_observed_at,
-                    offer_type, current_price_mdl, is_active, typed_features
+                    offer_type, current_price_mdl, is_active, typed_features, listing_version_id
                 ) VALUES (?, ?, ?::timestamptz, ?::timestamptz, 'SALE', ?, TRUE,
-                          '{"totalAreaM2":100,"rooms":2,"buildingType":"PANEL","condition":"GOOD"}'::jsonb)
-                """, id, "geo-" + sourceId, capturedAt, capturedAt, BigDecimal.valueOf(price));
+                          '{"totalAreaM2":100,"rooms":2,"buildingType":"PANEL","condition":"GOOD"}'::jsonb, ?)
+                """, id, "geo-" + sourceId, capturedAt, capturedAt, BigDecimal.valueOf(price), versionId);
         String priceStartedAt = sourceId.equals("target")
                 ? "2026-09-05 00:00:00+00" : "2026-08-25 00:00:00+00";
         jdbc.update("""
                 INSERT INTO property_price_history (
                     listing_id, amount, currency, amount_mdl, price_basis, exchange_rate,
-                    exchange_rate_date, exchange_rate_source, valid_from, valid_to, observed_at
+                    exchange_rate_date, exchange_rate_source, valid_from, valid_to, observed_at, listing_version_id
                 ) VALUES (?, ?, 'MDL', ?, 'TOTAL_SALE', 1, DATE '2026-09-01', 'FIXTURE',
-                          ?::timestamptz, TIMESTAMPTZ '2026-09-20 00:00:00+00', ?::timestamptz)
-                """, id, BigDecimal.valueOf(price), BigDecimal.valueOf(price), priceStartedAt, capturedAt);
+                          ?::timestamptz, TIMESTAMPTZ '2026-09-20 00:00:00+00', ?::timestamptz, ?)
+                """, id, BigDecimal.valueOf(price), BigDecimal.valueOf(price), priceStartedAt, capturedAt, versionId);
         return id;
     }
 }

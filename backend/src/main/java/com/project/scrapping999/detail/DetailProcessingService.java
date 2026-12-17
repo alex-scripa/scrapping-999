@@ -126,6 +126,50 @@ public class DetailProcessingService {
         runRepository.save(run);
         return new DetailRunResult(attempted, completed, notFound, skipped, retried, failed);
     }
+    /**
+     * Fetches and stores one queued listing right away, outside any scraping job: used when someone checks the price
+     * of a listing that collection has not reached yet. Same parser, validation, exchange rates and persistence as
+     * {@link #process}; the shared request limiter still applies.
+     */
+    public DiscoveryQueueStatus processOne(com.project.scrapping999.domain.ListingDiscoveryQueue record) {
+        String lease = UUID.randomUUID().toString();
+        if (!leases.claim(record.getId(), null, lease)) return DiscoveryQueueStatus.PROCESSING;
+        try {
+            var page = parser.parse(http.get(URI.create(record.getCanonicalUrl())).body());
+            if (page.offerType() == com.project.scrapping999.domain.OfferType.UNKNOWN || !isSupplyOffer(page.offerType())) {
+                leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.SKIPPED_UNSUPPORTED_OFFER_TYPE,
+                        "unsupported_offer_type=" + page.offerType().name(), () -> {});
+                return DiscoveryQueueStatus.SKIPPED_UNSUPPORTED_OFFER_TYPE;
+            }
+            var normalized = normalizer.normalize(page, record.getPropertyCategory());
+            var warnings = validator.validate(record.getCanonicalUrl(), page, normalized);
+            var exchangeRate = bnmRates.rateForToday(page.price().currency());
+            var eurRate = "EUR".equals(page.price().currency()) ? exchangeRate : bnmRates.rateForToday("EUR");
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.COMPLETED, null,
+                    () -> persistence.persist(record, page, normalized, warnings, exchangeRate, eurRate));
+            return DiscoveryQueueStatus.COMPLETED;
+        } catch (CatalogHttpException exception) {
+            if (exception.statusCode() == 404) {
+                leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.NOT_FOUND, null,
+                        () -> availability.recordHttp404(record.getSource().name(), record.getSourceListingId(), Instant.now()));
+                return DiscoveryQueueStatus.NOT_FOUND;
+            }
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.RETRY, exception.getMessage(), () -> {});
+            return DiscoveryQueueStatus.RETRY;
+        } catch (CatalogContractException exception) {
+            log.warn("On-demand detail contract failure for queue record {}: {}", record.getId(), exception.getMessage());
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.FAILED, exception.getMessage(), () -> {});
+            return DiscoveryQueueStatus.FAILED;
+        } catch (RuntimeException exception) {
+            log.warn("On-demand detail processing failed for queue record {} ({})", record.getId(), exception.getClass().getSimpleName());
+            leases.complete(record.getId(), null, lease, DiscoveryQueueStatus.RETRY,
+                    "Detail processing failed (" + exception.getClass().getSimpleName() + ")", () -> {});
+            return DiscoveryQueueStatus.RETRY;
+        } finally {
+            leases.release(record.getId(), null, lease);
+        }
+    }
+
     private boolean isSupplyOffer(com.project.scrapping999.domain.OfferType type) {
         return type == com.project.scrapping999.domain.OfferType.SALE
                 || type == com.project.scrapping999.domain.OfferType.RENT_DAILY

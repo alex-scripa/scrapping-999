@@ -15,6 +15,14 @@ import type {
   LifecycleEvent,
   ListingDetail,
   ListingMapOverview,
+  MarketOverview,
+  BargainPage,
+  EstimateOptions,
+  WatchedListing,
+  EstimateResult,
+  ModelOverview,
+  ModelRun,
+  ModelSettings,
   MapPointsPage,
   MapCellListingsPage,
   ListingSnapshot,
@@ -77,6 +85,26 @@ export const api = {
       body: JSON.stringify({ versionId, decision }), cache: 'no-store',
     }),
   dashboard: () => request<DashboardSummary>('/listings/dashboard/summary'),
+  estimateByUrl: (url: string) => request<EstimateResult>(`/estimate/by-url?url=${encodeURIComponent(url)}`),
+  estimateManual: (body: { segment: string; features: Record<string, string | number | null>; askingPriceEur: number | null }) =>
+    request<EstimateResult>('/estimate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  bargains: (params: { segment: string; level: string; sort: string; direction: string; page: number; size: number }) =>
+    request<BargainPage>(`/estimate/bargains?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()}`),
+  watchlist: () => request<WatchedListing[]>('/watchlist'),
+  watch: (body: { listingId?: number; url?: string }) =>
+    request<WatchedListing>('/watchlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  unwatch: (listingId: number) => request<void>(`/watchlist/${listingId}`, { method: 'DELETE' }),
+  estimateOptions: (segment: string) => request<EstimateOptions>(`/estimate/options?segment=${encodeURIComponent(segment)}`),
+  modelOverview: (model?: string) => request<ModelOverview>(`/model/overview${model ? `?model=${encodeURIComponent(model)}` : ''}`),
+  modelRun: (id: number) => request<ModelRun>(`/model/runs/${id}`),
+  requestModelRun: (kind: 'TRAIN' | 'EVALUATE', modelKey?: string) =>
+    request<ModelRun>('/model/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, modelKey }) }),
+  cancelModelRun: (id: number) => request<ModelRun>(`/model/runs/${id}/cancel`, { method: 'POST' }),
+  promoteModelRun: (id: number) => request<ModelRun>(`/model/runs/${id}/promote`, { method: 'POST' }),
+  updateModelSettings: (settings: Partial<Omit<ModelSettings, 'updatedAt'>>) =>
+    request<ModelSettings>('/model/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }),
+  marketOverview: (params: { propertyType: string; offerType: string; currency: string }) =>
+    request<MarketOverview>(`/market/overview${query(params)}`),
   eda: (params: Record<string, string | number | boolean | undefined> = {}) =>
     request<EdaOverview>(`/eda/overview${query(params)}`),
   edaAssociations: (params: Record<string, string | number | boolean | undefined> = {}) =>

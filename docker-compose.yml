@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-scrapping999}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -32,12 +33,83 @@ services:
       SCRAPING_DISCOVERY_INCREMENTAL_OVERLAP_PAGES: ${SCRAPING_DISCOVERY_INCREMENTAL_OVERLAP_PAGES:-2}
       SCRAPING_MAXIMUM_REQUESTS_PER_MINUTE: ${SCRAPING_MAXIMUM_REQUESTS_PER_MINUTE:-200}
       SCRAPING_MINIMUM_REQUEST_INTERVAL: ${SCRAPING_MINIMUM_REQUEST_INTERVAL:-300ms}
+      NOTIFY_TELEGRAM_TOKEN: ${NOTIFY_TELEGRAM_TOKEN:-}
+      NOTIFY_TELEGRAM_CHAT: ${NOTIFY_TELEGRAM_CHAT:-}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
     ports:
       - "${BACKEND_PORT:-18080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+
+  trainer:
+    build:
+      context: .
+      dockerfile: ml/trainer/Dockerfile
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${TRAINER_DATABASE:-${POSTGRES_DB:-scrapping999}}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      WORKER_NAME: trainer-1
+      # Optional: an existing v2 study run registered once as the first active model.
+      BOOTSTRAP_DIR: /bootstrap
+    volumes:
+      - ./runtime/models:/models
+      - ./runtime/exports/p02-v2-20261212:/bootstrap:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["ml"]
+
+  # Price estimation for the backend: active model of each segment, reloaded when another run is promoted.
+  predictor:
+    build:
+      context: .
+      dockerfile: ml/trainer/Dockerfile
+    command: ["python", "-B", "/app/p02_predictor.py"]
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${TRAINER_DATABASE:-${POSTGRES_DB:-scrapping999}}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - ./runtime/models:/models:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["ml"]
+
+  # Daily pg_dump of BACKUP_DATABASES into ./runtime/backups (7 daily + 4 weekly). Restore check:
+  #   docker compose --profile ops run --rm backup /scripts/restore_check.sh
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["/scripts/pg_backup.sh", "--loop"]
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      BACKUP_DATABASES: ${BACKUP_DATABASES:-${POSTGRES_DB:-scrapping999}}
+      BACKUP_HOUR: ${BACKUP_HOUR:-1}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+      NOTIFY_TELEGRAM_TOKEN: ${NOTIFY_TELEGRAM_TOKEN:-}
+      NOTIFY_TELEGRAM_CHAT: ${NOTIFY_TELEGRAM_CHAT:-}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+    volumes:
+      - ./scripts/backup:/scripts:ro
+      - ./runtime/backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["ops"]
 
   frontend:
     build:

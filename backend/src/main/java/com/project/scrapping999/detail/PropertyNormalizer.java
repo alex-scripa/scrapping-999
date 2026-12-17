@@ -67,22 +67,22 @@ public class PropertyNormalizer {
             case "год_постройки" -> put(fields, "construction_year", integer(raw));
             case "высота_потолков" -> putCeiling(fields, raw);
             case "площадь_мансарды" -> put(fields, "attic_area_m2", decimal(raw));
-            case "жилой_фонд" -> put(fields, "housing_stock", raw);
-            case "тип_здания" -> put(fields, "building_type", raw);
+            case "жилой_фонд" -> put(fields, "housing_stock", ScriptLookalikes.fix(raw));
+            case "тип_здания" -> put(fields, "building_type", ScriptLookalikes.fix(raw));
             case "застройщик" -> put(fields, "developer", raw);
-            case "ливинг", "планировка" -> put(fields, "layout_type", raw);
+            case "ливинг", "планировка" -> put(fields, "layout_type", ScriptLookalikes.fix(raw));
             case "состояние_квартиры", "состояние_дома" -> putCondition(fields, raw);
-            case "уровень_ремонта", "ремонт" -> put(fields, "renovation_level", raw);
-            case "стадия_строительства", "этап_строительства", "готовность_дома" -> put(fields, "construction_stage", raw);
+            case "уровень_ремонта", "ремонт" -> put(fields, "renovation_level", ScriptLookalikes.fix(raw));
+            case "стадия_строительства", "этап_строительства", "готовность_дома" -> put(fields, "construction_stage", ScriptLookalikes.fix(raw));
             case "опубликовано", "дата_публикации" -> put(fields, "published_at", SourceDateParser.parse(raw));
             case "обновлено" -> put(fields, "source_updated_at", SourceDateParser.parse(raw));
             case "готова_к_въезду", "готов_к_въезду" -> put(fields, "move_in_ready", booleanValue(raw, true));
             case "балкон", "балкон_лоджия" -> put(fields, "balcony_count", integer(raw));
             case "лоджия" -> put(fields, "loggia_count", integer(raw));
-            case "водопровод" -> put(fields, "water_supply_type", raw);
-            case "канализация" -> put(fields, "sewerage_type", raw);
-            case "газификация" -> put(fields, "gas_supply", raw);
-            case "отопление" -> put(fields, "heating_type", raw);
+            case "водопровод" -> put(fields, "water_supply_type", ScriptLookalikes.fix(raw));
+            case "канализация" -> put(fields, "sewerage_type", ScriptLookalikes.fix(raw));
+            case "газификация" -> put(fields, "gas_supply", ScriptLookalikes.fix(raw));
+            case "отопление" -> put(fields, "heating_type", ScriptLookalikes.fix(raw));
             case "автор_объявления" -> put(fields, "seller_category", raw);
             default -> false;
         };
@@ -107,6 +107,7 @@ public class PropertyNormalizer {
     }
 
     private boolean putCondition(Map<String, Object> fields, String raw) {
+        raw = ScriptLookalikes.fix(raw);
         fields.put("condition_raw", raw);
         fields.put("condition_normalized", code(raw));
         if (raw != null && raw.toLowerCase(Locale.ROOT).contains("ремонт")) fields.put("renovation_level", raw);

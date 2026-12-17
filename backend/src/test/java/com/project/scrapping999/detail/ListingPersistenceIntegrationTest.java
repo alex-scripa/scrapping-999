@@ -43,7 +43,7 @@ class ListingPersistenceIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.update("DELETE FROM property_listing");
+        jdbc.update("TRUNCATE property_listing CASCADE"); // V20 versions are immutable and RESTRICT row deletes
         jdbc.update("DELETE FROM listing_discovery_queue");
     }
 

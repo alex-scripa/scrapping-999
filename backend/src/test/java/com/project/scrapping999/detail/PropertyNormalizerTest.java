@@ -43,4 +43,16 @@ class PropertyNormalizerTest {
         assertThat(fields.get("published_at"))
                 .isEqualTo(java.time.Instant.parse("2026-07-09T09:19:00Z"));
     }
+
+    @Test
+    void latinLookalikesInCategoriesAreRepairedDuringCollection() {
+        var fields = normalizer.mapFields(List.of(
+                new RawPropertyAttribute("Ремонт", "Eвроремонт"),
+                new RawPropertyAttribute("Тип здания", "Kирпичный"),
+                new RawPropertyAttribute("Состояние квартиры", "Косметический pемонт")));
+        assertThat(fields).containsEntry("renovation_level", "Косметический ремонт")
+                .containsEntry("building_type", "Кирпичный")
+                .containsEntry("condition_raw", "Косметический ремонт")
+                .containsEntry("condition_normalized", "косметический_ремонт");
+    }
 }

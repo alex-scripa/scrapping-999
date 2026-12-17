@@ -595,3 +595,272 @@ export interface ListingReviewPage {
   size: number
   totalElements: number
 }
+
+export type MarketLocationKind = 'ALL' | 'MUNICIPALITY' | 'CITY' | 'DISTRICT'
+
+export interface MarketLocationStat {
+  kind: MarketLocationKind
+  key: string
+  label: string
+  listings: number
+  medianPrice: number | null
+  medianPricePerM2: number | null
+}
+
+export interface MarketPoint {
+  week: string
+  listings: number
+  medianPrice: number | null
+  medianPricePerM2: number | null
+  partial: boolean
+}
+
+export interface MarketSeries {
+  kind: MarketLocationKind
+  key: string
+  label: string
+  newListings: MarketPoint[]
+  activeListings: MarketPoint[]
+  qualityIndex: MarketIndexPoint[]
+}
+
+export interface MarketIndexPoint {
+  week: string
+  listings: number
+  index: number
+  low90: number
+  high90: number
+  partial: boolean
+}
+
+export interface MarketOverview {
+  propertyType: string
+  offerType: string
+  currency: 'EUR' | 'MDL'
+  dataUntil: string
+  seriesStart: string
+  minimumPointListings: number
+  minimumLocationListings: number
+  locations: MarketLocationStat[]
+  series: MarketSeries[]
+}
+
+export interface ModelMetrics {
+  rows: number
+  mae_eur: number
+  median_ape_pct: number
+  wape_pct: number
+  mean_error_eur: number
+  within_5_pct: number
+  within_10_pct: number
+  within_20_pct: number
+  interval_coverage_pct?: number
+  median_interval_width_pct?: number
+  by_price_band?: Record<string, ModelMetrics>
+}
+
+export interface ModelRunMetrics {
+  summary?: {
+    winner: string
+    test: ModelMetrics
+    baseline_test?: ModelMetrics
+    interval_90: { coverage_pct: number; median_width_pct_of_price: number; multiplier: number }
+    by_price_band: Record<string, ModelMetrics>
+    feature_importance_top15?: { feature: string; importance: number }[]
+  }
+  rows?: Record<string, number>
+  windows?: Record<string, string>
+  elapsed_seconds?: number
+  comparison?: { rows: number; champion_run_id: number; champion: ModelMetrics; challenger: ModelMetrics } | null
+  fresh_rows?: number
+  fresh?: ModelMetrics
+}
+
+export interface ModelRun {
+  id: number
+  modelKey: string
+  hasModelFiles: boolean
+  kind: 'TRAIN' | 'EVALUATE' | 'IMPORT'
+  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
+  trigger: 'MANUAL' | 'THRESHOLD' | 'BOOTSTRAP'
+  requestedAt: string
+  startedAt: string | null
+  heartbeatAt: string | null
+  finishedAt: string | null
+  worker: string | null
+  newListingsAtRequest: number | null
+  dataCutoff: string | null
+  datasetRows: number | null
+  championRunId: number | null
+  metrics: ModelRunMetrics | null
+  decision: 'PROMOTED' | 'KEPT_CHAMPION' | 'MANUAL_PROMOTION' | 'NOT_APPLICABLE' | null
+  decisionReason: string | null
+  promoted: boolean
+  promotedAt: string | null
+  error: string | null
+  logTail: string | null
+}
+
+export interface ModelSettings {
+  autoRetrain: boolean
+  newListingsThreshold: number
+  maxMaeRegressionPct: number
+  minIntervalCoveragePct: number
+  updatedAt: string
+}
+
+export interface ModelSegmentInfo {
+  key: string
+  label: string
+  priceUnit: string
+  championRunId: number | null
+  testMaeEur: number | null
+  busy: boolean
+}
+
+export interface ModelOverview {
+  modelKey: string
+  label: string
+  priceUnit: string
+  segments: ModelSegmentInfo[]
+  settings: ModelSettings
+  champion: ModelRun | null
+  activeJob: ModelRun | null
+  latestEvaluation: ModelRun | null
+  workers: { name: string; state: string; seenAt: string; online: boolean }[]
+  newData: { since: string | null; listings: number; threshold: number; progressPct: number; weekly: { week: string; listings: number }[] }
+  runs: ModelRun[]
+}
+
+export interface EstimateSegment {
+  key: string
+  label: string
+  priceUnit: string
+}
+
+export interface EstimateListing {
+  id: number
+  sourceListingId: string
+  url: string
+  title: string
+  active: boolean
+  firstSeenAt: string | null
+  lastSeenAt: string | null
+  totalAreaM2: number | null
+  rooms: number | null
+  floor: number | null
+  floorsTotal: number | null
+  landAreaM2: number | null
+  region: string | null
+  city: string | null
+  district: string | null
+  condition: string | null
+  housingStock: string | null
+  buildingType: string | null
+  askingPriceEur: number | null
+  askingPrice: number | null
+  currency: string | null
+}
+
+export interface EstimateComparable {
+  listingId: number
+  url: string | null
+  title: string | null
+  district: string | null
+  priceEur: number
+  totalAreaM2: number
+  pricePerM2Eur: number
+  rooms: number | null
+  floor: number | null
+  floorsTotal: number | null
+  landAreaM2: number | null
+  condition: string | null
+  distanceKm: number
+  unitListings: number
+  firstSeenAt: string
+}
+
+export type VerdictLevel = 'MUCH_BELOW' | 'BELOW' | 'FAIR' | 'ABOVE' | 'MUCH_ABOVE' | 'CONFLICT'
+
+export interface EstimateResult {
+  segment: EstimateSegment
+  listing: EstimateListing | null
+  estimate: {
+    runId: number
+    estimateEur: number
+    lowEur: number
+    highEur: number
+    estimatePerM2Eur: number
+    confidence: 'HIGH' | 'MEDIUM' | 'LOW'
+    typicalErrorPct: number | null
+    neighbourSupport: number
+    hasCoordinates: boolean
+    aboveTopBand: boolean
+  }
+  verdict: { level: VerdictLevel; title: string; diffPct: number; signalsAgree: boolean; explanation: string } | null
+  shareCheaperPct: number | null
+  comparablesMedianEurM2: number | null
+  comparablesWidened: boolean
+  comparables: EstimateComparable[]
+  objectHistory: { id: number; url: string; firstSeenAt: string; lastSeenAt: string; active: boolean; priceEur: number | null; current: boolean }[]
+  priceHistory: { at: string; priceEur: number }[]
+}
+
+export interface EstimateOptions {
+  segments: EstimateSegment[]
+  locations: { region: string | null; city: string; district: string | null; listings: number; latitude: number; longitude: number }[]
+  conditions: string[]
+  buildingTypes: string[]
+  housingStocks: string[]
+}
+
+export interface Bargain {
+  listingId: number
+  url: string
+  title: string
+  city: string | null
+  district: string | null
+  totalAreaM2: number | null
+  rooms: number | null
+  condition: string | null
+  askingEur: number
+  estimateEur: number
+  diffPct: number
+  shareCheaperPct: number | null
+  comparables: number
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW'
+  verdict: VerdictLevel
+  firstSeenAt: string
+  assessedAt: string
+}
+
+export interface BargainPage {
+  segment: string
+  sort: string
+  direction: 'asc' | 'desc'
+  page: number
+  size: number
+  total: number
+  coverage: { active: number; assessed: number }
+  items: Bargain[]
+}
+
+export interface WatchedListing {
+  listingId: number
+  sourceListingId: string
+  url: string
+  title: string
+  city: string | null
+  district: string | null
+  totalAreaM2: number | null
+  rooms: number | null
+  active: boolean
+  priceAtAdd: number | null
+  priceEur: number | null
+  changePct: number | null
+  addedAt: string
+  lastChangeAt: string | null
+  verdict: VerdictLevel | null
+  diffPct: number | null
+  estimateEur: number | null
+}

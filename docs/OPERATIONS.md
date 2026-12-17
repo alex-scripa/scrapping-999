@@ -138,3 +138,7 @@ The updated source uses a distinct random token for each detail claim in worker_
 Explicit production refresh also considers confirmed-inactive COMPLETED/NOT_FOUND rows aged by the caller-supplied minimumAgeHours from last404. Ordinary discovery preserves terminal/PROCESSING states. No new cadence is selected. Successful segment checkpoints are job-fenced and nonregressing; cancelled/failed scans do not advance their watermark, including cancellation after an empty-page progress callback.
 
 [Independent bounded package review](governance-reviews/p01-queue-scheduler-result-review.md) and [disposable run](evidence/smoke-20261030T175435Z-072130e9/result.json) verify these controlled service/repository paths. They do not establish real-clock recurring operation or per-page resume offsets. Working deployments were not restarted/updated; changes apply only after an explicit deployment update.
+
+## Models, price check, backups, notifications, CI
+
+See [MODEL_AND_BACKUP_OPERATIONS.ru.md](MODEL_AND_BACKUP_OPERATIONS.ru.md): per-segment models, the `predictor` service, daily `pg_dump` with rotation and restore check, Telegram/webhook notifications and the GitHub Actions workflow.
