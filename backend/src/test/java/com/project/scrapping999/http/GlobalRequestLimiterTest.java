@@ -61,7 +61,7 @@ class GlobalRequestLimiterTest {
                 int active = concurrent.incrementAndGet();
                 maximumConcurrent.accumulateAndGet(active, Math::max);
                 firstEntered.countDown();
-                release.await(1, TimeUnit.SECONDS);
+                release.await(10, TimeUnit.SECONDS);
                 concurrent.decrementAndGet();
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
@@ -88,14 +88,16 @@ class GlobalRequestLimiterTest {
         };
         Thread first = new Thread(firstContender, "limiter-first-contender");
         Thread second = new Thread(secondContender, "limiter-second-contender");
+        // The second contender starts only after the first holds the permit; started together they race,
+        // and on a slow machine the "second" could win and make the test fail for no fault of the limiter.
         first.start();
-        second.start();
         try {
-            assertTrue(contendersReady.await(1, TimeUnit.SECONDS), "both contenders must be ready");
             startContenders.countDown();
-            assertTrue(firstEntered.await(1, TimeUnit.SECONDS), "first contender should acquire the permit");
-            assertTrue(secondAttemptingAcquire.await(1, TimeUnit.SECONDS), "second contender should attempt acquisition");
-            long blockedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            assertTrue(firstEntered.await(5, TimeUnit.SECONDS), "first contender should acquire the permit");
+            second.start();
+            assertTrue(contendersReady.await(5, TimeUnit.SECONDS), "both contenders must be ready");
+            assertTrue(secondAttemptingAcquire.await(5, TimeUnit.SECONDS), "second contender should attempt acquisition");
+            long blockedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (second.getState() != Thread.State.WAITING
                     && !secondAcquiredPermit.get()
                     && System.nanoTime() < blockedDeadline) {
@@ -107,8 +109,8 @@ class GlobalRequestLimiterTest {
         } finally {
             startContenders.countDown();
             release.countDown();
-            first.join(1000);
-            second.join(1000);
+            first.join(5000);
+            if (second.getState() != Thread.State.NEW) second.join(5000);
         }
         assertFalse(first.isAlive());
         assertFalse(second.isAlive());
