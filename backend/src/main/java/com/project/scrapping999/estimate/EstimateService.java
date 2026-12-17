@@ -39,13 +39,14 @@ public class EstimateService {
             CASE WHEN p.move_in_ready THEN 't' WHEN NOT p.move_in_ready THEN 'f' END AS move_in_ready,
             p.seller_category, p.heating_type, NULLIF(p.region, '') AS region, NULLIF(p.city, '') AS city,
             NULLIF(p.district, '') AS district, p.land_area_m2, p.latitude, p.longitude,
-            p.gas_supply, p.water_supply_type, p.sewerage_type
+            p.gas_supply, p.water_supply_type, p.sewerage_type, p.property_subtype,
+            p.description_sanitized AS description
             """;
     static final List<String> FEATURE_NAMES = List.of("total_area_m2", "rooms", "floor", "floors_total",
             "bathrooms", "balcony_count", "ceiling_height_m", "living_area_m2", "kitchen_area_m2", "housing_stock",
             "building_type", "layout_type", "condition_normalized", "renovation_level", "move_in_ready",
             "seller_category", "heating_type", "region", "city", "district", "land_area_m2", "latitude", "longitude",
-            "gas_supply", "water_supply_type", "sewerage_type");
+            "gas_supply", "water_supply_type", "sewerage_type", "property_subtype", "description");
 
     private final JdbcTemplate jdbc;
     private final PredictorClient predictor;

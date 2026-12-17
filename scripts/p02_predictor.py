@@ -30,7 +30,7 @@ PORT = int(os.environ.get("PREDICTOR_PORT", "8091"))
 CHECK_SECONDS = float(os.environ.get("PREDICTOR_CHECK_SECONDS", "60"))
 REFS_MAX_AGE = float(os.environ.get("PREDICTOR_REFS_MAX_AGE_SECONDS", "1800"))
 MAX_COMPARABLES = 60
-TEXT_FIELDS = v2.CATEGORICAL + ("gas_supply", "water_supply_type", "sewerage_type")
+TEXT_FIELDS = v2.CATEGORICAL + ("gas_supply", "water_supply_type", "sewerage_type", "property_subtype", "description")
 NUMBER_FIELDS = tuple(dict.fromkeys(v2.NUMERIC + ("land_area_m2", "latitude", "longitude")))
 
 
@@ -62,6 +62,7 @@ class Segment:
         self.point = CatBoostRegressor().load_model(str(model_dir / "models" / f"{self.winner}.cbm"))
         self.quantile = CatBoostRegressor().load_model(str(model_dir / "models" / "quantile.cbm"))
         self.correction = results["interval_90"]["log_correction"]
+        self.group_corrections = results["interval_90"].get("group_corrections") or {}
         self.band_errors = {k: v.get(self.winner, v) for k, v in results.get("by_price_band", {}).items()}
         self.test = results["test"][self.winner]
         self.data_cutoff = manifest.get("data_cutoff")
@@ -112,7 +113,9 @@ class Segment:
         with self.lock:
             estimate = float(np.exp(self.point.predict(pool))[0])
             bounds = np.sort(self.quantile.predict(pool), axis=1)[0]
-        low, high = math.exp(bounds[0] - self.correction), math.exp(bounds[2] + self.correction)
+        correction = self.group_corrections.get(
+            v2.interval_group(estimate, row, v2.SEGMENTS[self.key]["bands"]), self.correction)
+        low, high = math.exp(bounds[0] - correction), math.exp(bounds[2] + correction)
         support = int(nb[0, 2]) if math.isfinite(nb[0, 2]) else 0
         comparables, widened = self.comparables(row, area)
         band = self.band_of(estimate)

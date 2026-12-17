@@ -1,5 +1,6 @@
 """Unit tests for segment-aware training helpers, run pruning and comparables (no database, no training)."""
 import datetime as dt
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -108,3 +109,21 @@ class ComparablesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextFlagsAndIntervalGroupsTest(unittest.TestCase):
+    def test_flags_come_from_russian_and_romanian_descriptions(self):
+        import p02_v2_train as v2
+        row = {"description": "Автономное отопление, mobilă, loc de parcare. Торг уместен."}
+        self.assertEqual(v2.feature(row, "kw_autonomous_heating"), 1.0)
+        self.assertEqual(v2.feature(row, "kw_furniture"), 1.0)
+        self.assertEqual(v2.feature(row, "kw_parking"), 1.0)
+        self.assertEqual(v2.feature(row, "kw_negotiable"), 1.0)
+        self.assertEqual(v2.feature(row, "kw_pool_sauna"), 0.0)
+        self.assertTrue(math.isnan(v2.feature({"description": ""}, "kw_furniture")))
+
+    def test_interval_group_uses_estimated_band_and_place(self):
+        import p02_v2_train as v2
+        edges = (60_000, 120_000, 180_000)
+        self.assertEqual(v2.interval_group(50_000, {"region": "Кишинёв"}, edges), "0|chisinau")
+        self.assertEqual(v2.interval_group(200_000, {"region": "Бельцы"}, edges), "3|other")

@@ -19,6 +19,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 import time
@@ -58,27 +59,52 @@ NUMERIC = ("total_area_m2", "rooms", "floor", "floors_total", "bathrooms", "balc
 CATEGORICAL = ("housing_stock", "building_type", "layout_type", "condition_normalized",
                "renovation_level", "move_in_ready", "seller_category", "heating_type",
                "region", "city", "district")
+# Facts sellers mention only in the description (Russian and Romanian). A flag is 1/0, or missing
+# without a description. The text itself never becomes a feature, only these yes/no facts.
+TEXT_FLAGS = {
+    "kw_autonomous_heating": r"автономн|autonom",
+    "kw_furniture": r"мебел|mobil",
+    "kw_appliances": r"техник|electrocasnic|бытов",
+    "kw_parking": r"парков|паркинг|гараж|parcare|garaj|parking",
+    "kw_mortgage": r"ипотек|ipotec|prima cas",
+    "kw_urgent": r"срочн|urgent",
+    "kw_negotiable": r"торг|negociab",
+    "kw_pool_sauna": r"бассейн|piscin|саун|saun",
+    "kw_view": r"панорам|вид на |priveli",
+    "kw_air_conditioning": r"кондиционер|condi[tț]ioner|aer condi",
+    "kw_unfinished": r"без ремонт|f[aă]r[aă] repara|требует ремонт|necesit[aă] repar|бел(ый|ом) вариант|сер(ый|ом) вариант|varianta (alb|sur)",
+    "kw_new_building": r"новостро|bloc nou|construc[tț]i[ea]? nou|сдан в эксплуат|dat [iî]n exploatare",
+    "kw_designer": r"дизайн|design",
+    "kw_terrace": r"терас|teras",
+    "kw_fireplace": r"камин|[sș]emineu",
+    "kw_pets": r"животн|animal",
+}
+TEXT_FLAG_PATTERNS = {k: re.compile(v) for k, v in TEXT_FLAGS.items()}
+FLAGS = tuple(TEXT_FLAGS)
+SUBTYPE = ("property_subtype",)
+
 # Model segments. Apartment sale keeps the study's filters and features unchanged.
 SEGMENTS = {
     "P02_APARTMENT_SALE": {
         "label": "Продажа квартир", "property_type": "APARTMENT", "offer_type": "SALE",
         "price": (5_000, 1_500_000), "area": (12, 350), "price_per_m2": (300, 6_000), "rooms": (1, 12),
-        "numeric": NUMERIC, "bands": (60_000, 120_000, 180_000),
+        "numeric": NUMERIC + FLAGS, "bands": (60_000, 120_000, 180_000), "categorical": SUBTYPE,
     },
     "P02_APARTMENT_RENT_MONTHLY": {
         "label": "Аренда квартир помесячно", "property_type": "APARTMENT", "offer_type": "RENT_MONTHLY",
         "price": (80, 5_000), "area": (12, 350), "price_per_m2": (2, 40), "rooms": (1, 12),
-        "numeric": NUMERIC, "bands": (400, 700, 1_000),
+        "numeric": NUMERIC + FLAGS, "bands": (400, 700, 1_000), "categorical": SUBTYPE,
     },
     "P02_HOUSE_SALE": {
         "label": "Продажа домов", "property_type": "HOUSE", "offer_type": "SALE",
         "price": (5_000, 2_000_000), "area": (20, 1_000), "price_per_m2": (50, 5_000), "rooms": (1, 30),
         # Houses: land, utilities and distance to the capital matter far more than for flats.
-        "numeric": NUMERIC + ("land_area_m2", "dist_center_km"), "bands": (60_000, 120_000, 250_000),
-        "categorical": ("gas_supply", "water_supply_type", "sewerage_type"),
+        "numeric": NUMERIC + ("land_area_m2", "dist_center_km") + FLAGS, "bands": (60_000, 120_000, 250_000),
+        "categorical": ("gas_supply", "water_supply_type", "sewerage_type") + SUBTYPE,
     },
 }
 DEFAULT_SEGMENT = "P02_APARTMENT_SALE"
+
 
 
 def band_masks(y, edges):
@@ -260,7 +286,27 @@ def feature(r, key):
         if not (math.isfinite(lat) and math.isfinite(lon)):
             return math.nan
         return math.hypot((lat - CENTER[0]) * 111.2, (lon - CENTER[1]) * 75.9)
+    if key in TEXT_FLAG_PATTERNS:
+        text = (r.get("description") or "").casefold()
+        return float(bool(TEXT_FLAG_PATTERNS[key].search(text))) if text.strip() else math.nan
     return number(r.get(key))
+
+
+def interval_group(estimate, row, edges):
+    """Calibration group of a prediction: band of the *estimated* price (known at prediction time)
+    and Chisinau vs elsewhere. Errors differ a lot between these groups, so one width does not fit all."""
+    band = sum(estimate >= e for e in edges)
+    place = "chisinau" if category(row.get("region")).startswith("кишин") else "other"
+    return f"{band}|{place}"
+
+
+def conformal(scores):
+    scores = np.sort(np.asarray(scores))
+    rank = math.ceil((len(scores) + 1) * .9)
+    return float(scores[min(rank, len(scores)) - 1])
+
+
+MIN_GROUP_CALIBRATION = 150
 
 
 def matrix(rows, mode, neighbour_values=None, numeric=NUMERIC, categorical=()):
@@ -391,12 +437,16 @@ def main(out, rolling=False, segment=DEFAULT_SEGMENT):
         b = np.sort(q.predict(Pool(x, cat_features=cats, feature_names=names)), axis=1)
         return b[:, 0], b[:, 2]
 
-    # 3) split-conformal calibration of the 80% quantile band to 90% in log space
+    # 3) split-conformal calibration of the 80% quantile band to 90% in log space: one global
+    #    correction, plus one per (estimated price band, Chisinau/other) group with enough rows.
     ycal = np.log(target(cal))
     lo, hi = bounds(cal, "calibration")
-    scores = np.sort(np.maximum(lo - ycal, ycal - hi))
-    rank = math.ceil((len(scores) + 1) * .9)
-    correction = float(scores[min(rank, len(scores)) - 1])
+    cal_scores = np.maximum(lo - ycal, ycal - hi)
+    correction = conformal(cal_scores)
+    cal_point = predict(winner, cal, "calibration")
+    cal_groups = np.array([interval_group(p, r, seg["bands"]) for p, r in zip(cal_point, cal)])
+    group_corrections = {g: conformal(cal_scores[cal_groups == g]) for g in sorted(set(cal_groups))
+                         if (cal_groups == g).sum() >= MIN_GROUP_CALIBRATION}
 
     # 4) one-time evaluation on the later test window
     y = target(test)
@@ -404,9 +454,17 @@ def main(out, rolling=False, segment=DEFAULT_SEGMENT):
     preds = {mode: predict(mode, test, "test") for mode in models}
     result["test"] = {mode: metrics(y, p) for mode, p in preds.items()}
     lo, hi = bounds(test, "test")
-    low, high = np.exp(lo - correction), np.exp(hi + correction)
+    test_groups = [interval_group(p, r, seg["bands"]) for p, r in zip(preds[winner], test)]
+    corr = np.array([group_corrections.get(g, correction) for g in test_groups])
+    low, high = np.exp(lo - corr), np.exp(hi + corr)
     covered = (low <= y) & (y <= high)
+    tg = np.array(test_groups)
     result["interval_90"] = {"log_correction": correction, "multiplier": math.exp(correction),
+                             "group_corrections": group_corrections,
+                             "by_group": {g: {"rows": int((tg == g).sum()),
+                                              "coverage_pct": float(covered[tg == g].mean() * 100),
+                                              "median_width_pct_of_price": float(np.median(((high - low) / y)[tg == g]) * 100)}
+                                          for g in sorted(set(test_groups))},
                              "coverage_pct": float(covered.mean() * 100),
                              "median_width_pct_of_price": float(np.median((high - low) / y) * 100),
                              "median_width_eur": float(np.median(high - low))}

@@ -1,7 +1,8 @@
 -- P-02 v2: read-only dataset of one segment from the full listing table.
 -- psql variables: property_type (APARTMENT/HOUSE) and offer_type (SALE/RENT_MONTHLY/...).
 -- Asking price converted to EUR at the NBM rate of the listing (all currencies); active and inactive listings.
--- No addresses, source IDs, descriptions, photos or contacts are exported.
+-- No addresses, source IDs, photos or contacts are exported. The sanitized description is exported only
+-- to derive yes/no facts (heating, parking, ...); it never becomes a model feature itself.
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '120s';
 COPY (
@@ -24,6 +25,8 @@ COPY (
     p.gas_supply,
     p.water_supply_type,
     p.sewerage_type,
+    p.property_subtype,
+    p.description_sanitized AS description,
     p.latitude, p.longitude, p.location_precision
   FROM property_listing p
   LEFT JOIN property_sale_listing s ON s.listing_id = p.id AND p.offer_type = 'SALE'
